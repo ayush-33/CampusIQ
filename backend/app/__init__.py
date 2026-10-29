@@ -1,0 +1,1 @@
+"""CampusIQ backend application package."""

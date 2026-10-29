@@ -1,0 +1,109 @@
+# ==========================================
+# CampusIQ .gitignore
+# ==========================================
+
+# ------------------------------------------
+# Environment & Secrets (Crucial: Never commit credentials)
+# ------------------------------------------
+.env
+.env.*
+!.env.example
+*.env
+*.pem
+*.key
+
+# ------------------------------------------
+# Python & Bytecode
+# ------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# ------------------------------------------
+# Python Virtual Environments
+# ------------------------------------------
+.venv/
+venv/
+ENV/
+env/
+env.bak/
+venv.bak/
+
+# ------------------------------------------
+# Testing & Code Quality Caches
+# ------------------------------------------
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# ------------------------------------------
+# Node.js & Frontend Build Outputs
+# ------------------------------------------
+node_modules/
+frontend/node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.pnpm-store/
+frontend/dist/
+frontend/dist-ssr/
+.vite/
+frontend/.vite/
+
+# ------------------------------------------
+# Vector Database & Embeddings Storage (ChromaDB)
+# ------------------------------------------
+chroma_data/
+backend/chroma_data/
+data/chroma/
+backend/data/chroma/
+*.chromadb
+*.sqlite3
+*.sqlite3-journal
+
+# ------------------------------------------
+# User Uploads & Document Storage
+# ------------------------------------------
+uploads/
+backend/uploads/
+data/
+backend/data/
+*.pdf
+# Exception: allow documentation PDFs if explicitly placed under docs/assets
+!docs/assets/*.pdf
+
+# ------------------------------------------
+# Operating System & Editor Artifacts
+# ------------------------------------------
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+!.vscode/extensions.json
+!.vscode/settings.json.example
+.idea/
+*.swp
+*.swo
+*~
