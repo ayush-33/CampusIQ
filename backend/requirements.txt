@@ -35,3 +35,6 @@ chromadb>=0.5.0,<2.0.0
 # Official Google Gen AI Python SDK for Gemini grounded answer generation (Phase 7)
 google-genai>=2.33.0,<3.0.0
 
+# Microsoft Visual C++ runtime libraries on Windows when VC++ Redistributable is not pre-installed
+msvc-runtime>=14.40.0; sys_platform == "win32"
+
