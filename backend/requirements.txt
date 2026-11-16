@@ -38,3 +38,12 @@ google-genai>=2.33.0,<3.0.0
 # Microsoft Visual C++ runtime libraries on Windows when VC++ Redistributable is not pre-installed
 msvc-runtime>=14.40.0; sys_platform == "win32"
 
+# High-performance SQL toolkit and Object Relational Mapper (Phase 2)
+sqlalchemy>=2.0.0,<3.0.0
+
+# Modern PostgreSQL adapter and driver with binary extensions (Phase 2)
+psycopg[binary]>=3.1.0,<4.0.0
+
+# Database schema migration framework for SQLAlchemy (Phase 2)
+alembic>=1.13.0,<2.0.0
+

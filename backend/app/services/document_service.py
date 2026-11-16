@@ -5,6 +5,7 @@ atomic metadata persistence, listing, and safe deletion.
 """
 
 from datetime import datetime, timezone
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -156,6 +157,7 @@ class DocumentService:
         total_bytes = 0
         chunk_size = 64 * 1024  # 64 KiB chunks for streaming I/O
         is_first_chunk = True
+        hasher = hashlib.sha256()
 
         try:
             with open(destination_path, "wb") as out_file:
@@ -179,11 +181,14 @@ class DocumentService:
                             f"({self.max_size_bytes // (1024 * 1024)} MiB)."
                         )
 
+                    hasher.update(chunk)
                     out_file.write(chunk)
 
             # Reject empty files
             if total_bytes == 0:
                 raise InvalidFileError("Uploaded PDF file is empty (0 bytes).")
+
+            sha256_hash = hasher.hexdigest()
 
             # 3. Create metadata record
             uploaded_at = datetime.now(timezone.utc).isoformat()
@@ -196,6 +201,7 @@ class DocumentService:
                 "content_type": content_type,
                 "size_bytes": total_bytes,
                 "uploaded_at": uploaded_at,
+                "sha256_hash": sha256_hash,
             }
 
             # 4. Atomic metadata update
@@ -209,6 +215,7 @@ class DocumentService:
                 content_type=content_type,
                 size_bytes=total_bytes,
                 uploaded_at=uploaded_at,
+                sha256_hash=sha256_hash,
             )
 
         except Exception:
@@ -238,6 +245,7 @@ class DocumentService:
                     content_type=doc["content_type"],
                     size_bytes=doc["size_bytes"],
                     uploaded_at=doc["uploaded_at"],
+                    sha256_hash=doc.get("sha256_hash"),
                 )
             )
 
@@ -264,7 +272,30 @@ class DocumentService:
             content_type=doc["content_type"],
             size_bytes=doc["size_bytes"],
             uploaded_at=doc["uploaded_at"],
+            sha256_hash=doc.get("sha256_hash"),
         )
+
+    def get_document_by_sha256(self, sha256_hash: str) -> Optional[DocumentMetadata]:
+        """Retrieves public metadata for a document by its SHA-256 content hash.
+
+        Args:
+            sha256_hash: 64-character hexadecimal SHA-256 hash.
+
+        Returns:
+            DocumentMetadata if found, None otherwise.
+        """
+        manifest = self._read_manifest()
+        for doc in manifest.get("documents", {}).values():
+            if doc.get("sha256_hash") == sha256_hash:
+                return DocumentMetadata(
+                    id=doc["id"],
+                    filename=doc["filename"],
+                    content_type=doc["content_type"],
+                    size_bytes=doc["size_bytes"],
+                    uploaded_at=doc["uploaded_at"],
+                    sha256_hash=doc.get("sha256_hash"),
+                )
+        return None
 
     def get_document_record(self, document_id: str) -> Dict[str, Any]:
         """Retrieves the raw internal metadata record for a document.

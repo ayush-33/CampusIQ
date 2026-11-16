@@ -77,6 +77,69 @@ describe('qaService', () => {
         body: JSON.stringify({
           question: 'What is supervised learning?',
           top_k: 3,
+          answer_mode: 'document_plus_explanation',
+          document_id: null,
+        }),
+      })
+    })
+
+    it('calls /ask with conversation_id and omits document_id/document_ids', async () => {
+      const mockAskResponse = {
+        question: 'What is regularization?',
+        answer: 'Regularization prevents overfitting [S1].',
+        citations: [],
+        retrieved_chunks_count: 2,
+        insufficient_evidence: false,
+        conversation_id: 'conv_abc',
+        user_message_id: 'msg_user_1',
+        assistant_message_id: 'msg_asst_1',
+      }
+      const spy = vi.spyOn(apiClient, 'apiRequest').mockResolvedValue(mockAskResponse)
+
+      const result = await askQuestion({
+        question: 'What is regularization?',
+        top_k: 5,
+        conversation_id: 'conv_abc',
+        document_id: 'should_be_omitted',
+        document_ids: ['should_also_be_omitted'],
+      })
+
+      expect(result).toEqual(mockAskResponse)
+      expect(spy).toHaveBeenCalledWith('/ask', {
+        method: 'POST',
+        body: JSON.stringify({
+          question: 'What is regularization?',
+          top_k: 5,
+          answer_mode: 'document_plus_explanation',
+          conversation_id: 'conv_abc',
+        }),
+      })
+    })
+
+    it('forwards custom answer_mode to /ask payload', async () => {
+      const mockAskResponse = {
+        question: 'Explain recursion.',
+        answer: 'Recursion is...',
+        citations: [],
+        retrieved_chunks_count: 0,
+        insufficient_evidence: false,
+        answer_mode: 'general_tutor' as const,
+      }
+      const spy = vi.spyOn(apiClient, 'apiRequest').mockResolvedValue(mockAskResponse)
+
+      const result = await askQuestion({
+        question: 'Explain recursion.',
+        top_k: 5,
+        answer_mode: 'general_tutor',
+      })
+
+      expect(result).toEqual(mockAskResponse)
+      expect(spy).toHaveBeenCalledWith('/ask', {
+        method: 'POST',
+        body: JSON.stringify({
+          question: 'Explain recursion.',
+          top_k: 5,
+          answer_mode: 'general_tutor',
           document_id: null,
         }),
       })

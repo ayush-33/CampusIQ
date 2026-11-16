@@ -155,18 +155,33 @@ class AnswerGenerationService:
             DocumentNotFoundError: If requested document_id does not exist in manifest.
             RetrievalError: If vector search or embedding generation fails.
         """
+        answer_mode = request.answer_mode or "document_plus_explanation"
+
         # 1. Retrieve relevant evidence chunks using the established retrieval service
-        search_response = self.retrieval_service.search(
-            query=request.question,
-            top_k=request.top_k,
-            document_id=request.document_id,
-        )
+        evidence_chunks = []
+        retrieved_count = 0
 
-        evidence_chunks = search_response.results
-        retrieved_count = len(evidence_chunks)
+        # In general_tutor mode without specified documents, skip retrieval and use general model knowledge
+        has_doc_targets = bool(request.document_ids or request.document_id)
+        if answer_mode != "general_tutor" or has_doc_targets:
+            if request.document_ids and len(request.document_ids) > 1:
+                search_response = self.retrieval_service.search(
+                    query=request.question,
+                    top_k=request.top_k,
+                    document_ids=request.document_ids,
+                )
+            else:
+                search_response = self.retrieval_service.search(
+                    query=request.question,
+                    top_k=request.top_k,
+                    document_id=request.document_id,
+                )
 
-        # 2. Short-circuit if no relevant evidence exists in the indexed materials
-        if retrieved_count == 0:
+            evidence_chunks = search_response.results
+            retrieved_count = len(evidence_chunks)
+
+        # 2. Short-circuit if no relevant evidence exists for document-grounded modes
+        if answer_mode != "general_tutor" and retrieved_count == 0:
             logger.info("No relevant chunks retrieved for query; returning no-evidence response.")
             return AskResponse(
                 question=request.question,
@@ -174,23 +189,33 @@ class AnswerGenerationService:
                 citations=[],
                 retrieved_chunks_count=0,
                 insufficient_evidence=True,
+                answer_mode=answer_mode,
             )
 
-        # 3. Build grounded prompt bundle and evidence mapping
+        # 3. Build grounded prompt bundle and evidence mapping for selected mode
         prompt_bundle = build_grounded_prompt(
             question=request.question,
             evidence_chunks=evidence_chunks,
+            answer_mode=answer_mode,
         )
 
         # 4. Check configuration and initialize Gemini client
         client = self._get_or_create_client()
 
         # 5. Execute Gemini content generation with bounded configuration
+        # Strict mode uses 0.2 for maximum factual precision; explanation and tutor use slightly warmer settings
+        temperature_map = {
+            "strict_document": 0.2,
+            "document_plus_explanation": 0.3,
+            "general_tutor": 0.4,
+        }
+        temperature = temperature_map.get(answer_mode, 0.2)
+
         timeout_ms = int(self.settings.GEMINI_TIMEOUT_SECONDS * 1000)
         config = types.GenerateContentConfig(
             system_instruction=prompt_bundle.system_instruction,
             max_output_tokens=self.settings.GEMINI_MAX_OUTPUT_TOKENS,
-            temperature=0.2,  # Low temperature for factual academic precision
+            temperature=temperature,
             http_options=types.HttpOptions(
                 timeout=timeout_ms,
                 retry_options=self.get_retry_options(),
@@ -337,17 +362,32 @@ class AnswerGenerationService:
         valid_source_ids = set(prompt_bundle.evidence_map.keys())
         final_answer = clean_unsupported_citations(clean_text, valid_source_ids)
 
-        # 8. Determine insufficient evidence flag
+        # 8. Determine insufficient evidence flag based on answer mode
         lower_answer = final_answer.lower()
         insufficient_evidence = False
-        if (
-            INSUFFICIENT_EVIDENCE_PHRASE.lower() in lower_answer
-            or "insufficient academic evidence" in lower_answer
-            or "insufficient evidence" in lower_answer
-            or "insufficient information" in lower_answer
-            or len(citations) == 0
-        ):
-            insufficient_evidence = True
+
+        if answer_mode == "strict_document":
+            if (
+                INSUFFICIENT_EVIDENCE_PHRASE.lower() in lower_answer
+                or "insufficient academic evidence" in lower_answer
+                or "insufficient evidence" in lower_answer
+                or "insufficient information" in lower_answer
+                or len(citations) == 0
+            ):
+                insufficient_evidence = True
+        elif answer_mode == "document_plus_explanation":
+            if (
+                INSUFFICIENT_EVIDENCE_PHRASE.lower() in lower_answer
+                or "insufficient academic evidence" in lower_answer
+                or "insufficient direct evidence" in lower_answer
+                or "do not contain direct evidence" in lower_answer
+                or "insufficient evidence" in lower_answer
+                or len(citations) == 0
+            ):
+                insufficient_evidence = True
+        elif answer_mode == "general_tutor":
+            # In general_tutor mode, absence of document citations is expected and normal
+            insufficient_evidence = False
 
         return AskResponse(
             question=request.question,
@@ -355,6 +395,7 @@ class AnswerGenerationService:
             citations=citations,
             retrieved_chunks_count=retrieved_count,
             insufficient_evidence=insufficient_evidence,
+            answer_mode=answer_mode,
         )
 
 

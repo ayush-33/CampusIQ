@@ -13,7 +13,7 @@ export const QuestionWorkspacePlaceholder: React.FC = () => {
             <MessageSquare className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <CardTitle>Ask CampusIQ</CardTitle>
+            <CardTitle>Ask VidyaAI</CardTitle>
             <CardDescription>Grounded academic answers with citations</CardDescription>
           </div>
         </div>

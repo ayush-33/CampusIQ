@@ -35,6 +35,12 @@ def search_documents(
 ) -> SearchResponse:
     """Executes semantic search against indexed document chunks."""
     try:
+        if request.document_ids and len(request.document_ids) > 1:
+            return service.search(
+                query=request.query,
+                top_k=request.top_k,
+                document_ids=request.document_ids,
+            )
         return service.search(
             query=request.query,
             top_k=request.top_k,

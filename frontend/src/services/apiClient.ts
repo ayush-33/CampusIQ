@@ -1,5 +1,5 @@
 /**
- * CampusIQ API Client
+ * VidyaAI API Client
  * Reusable HTTP fetch wrapper with consistent FastAPI error parsing.
  */
 
@@ -128,7 +128,7 @@ export async function apiRequest<T>(
     const message =
       err instanceof Error && err.name === 'AbortError'
         ? 'Request timed out. Please try again.'
-        : 'Unable to connect to the CampusIQ server. Please verify the backend is running.'
+        : 'Unable to connect to the VidyaAI server. Please verify the backend is running.'
     throw new ApiError(message, 0, err)
   }
 

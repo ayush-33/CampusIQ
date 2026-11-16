@@ -4,8 +4,13 @@ from unittest.mock import patch
 import pytest
 import pymupdf
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, event
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
 
+from app.db.database import Base, get_db
 from app.main import app
+from app.models.document import DocumentModel
 from app.rag.embeddings import FakeEmbeddingService, get_embedding_service
 from app.rag.vectorstore import (
     VectorPersistenceError,
@@ -83,14 +88,37 @@ def temp_document_service(tmp_path: Path):
     service.fake_embeddings = fake_embeddings
     service.indexing_service = indexing_service
 
+    # In-memory SQLite database for isolated document metadata tests
+    engine = create_engine(
+        "sqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+
+    @event.listens_for(engine, "connect")
+    def set_sqlite_pragma(dbapi_connection, connection_record):
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
+    Base.metadata.create_all(engine)
+    db_session = Session(engine)
+
     app.dependency_overrides[get_document_service] = lambda: service
     app.dependency_overrides[get_document_processing_service] = lambda: processing_service
     app.dependency_overrides[get_vector_store_service] = lambda: vector_store
     app.dependency_overrides[get_embedding_service] = lambda: fake_embeddings
     app.dependency_overrides[get_document_indexing_service] = lambda: indexing_service
+    app.dependency_overrides[get_db] = lambda: db_session
+
+    service.db_session = db_session
 
     yield service
+
     app.dependency_overrides.clear()
+    db_session.close()
+    Base.metadata.drop_all(engine)
+    engine.dispose()
 
 
 @pytest.fixture
@@ -658,6 +686,65 @@ def test_delete_document_filesystem_failure_can_be_safely_retried(temp_document_
     assert del_res2.status_code == 200
     assert not stored_pdf.exists()
     assert client.get("/api/documents").json()["total"] == 0
+
+
+def test_document_lifecycle_postgresql_synchronization(temp_document_service):
+    """Verify that upload, process, index, and delete faithfully update DocumentModel in database."""
+    db = temp_document_service.db_session
+    pdf = make_pdf_bytes(["Page one content.", "Page two content."])
+
+    # 1. Upload
+    upload_res = client.post(
+        "/api/documents/upload",
+        files={"file": ("sync-test.pdf", BytesIO(pdf), "application/pdf")},
+    )
+    assert upload_res.status_code == 201
+    doc_id = upload_res.json()["document"]["id"]
+
+    # Verify DocumentModel created in DB
+    db_doc = db.get(DocumentModel, doc_id)
+    assert db_doc is not None
+    assert db_doc.id == doc_id
+    assert db_doc.filename == "sync-test.pdf"
+    assert db_doc.processing_status == "pending"
+    assert db_doc.indexing_status == "pending"
+    assert db_doc.total_pages == 0
+    assert db_doc.total_chunks == 0
+
+    # 2. Process
+    proc_res = client.post(f"/api/documents/{doc_id}/process")
+    assert proc_res.status_code == 200
+    db.refresh(db_doc)
+    assert db_doc.processing_status == "completed"
+    assert db_doc.total_pages == 2
+    assert db_doc.total_chunks > 0
+
+    # 3. Index
+    idx_res = client.post(f"/api/documents/{doc_id}/index")
+    assert idx_res.status_code == 200
+    db.refresh(db_doc)
+    assert db_doc.indexing_status == "completed"
+
+    # 4. Delete
+    del_res = client.delete(f"/api/documents/{doc_id}")
+    assert del_res.status_code == 200
+    db.expire_all()
+    assert db.get(DocumentModel, doc_id) is None
+
+
+def test_upload_compensating_rollback_on_database_error(temp_document_service, sample_pdf_content):
+    """Verify that if database persistence fails on upload, stored PDF and manifest entry are rolled back."""
+    with patch.object(temp_document_service.db_session, "commit", side_effect=RuntimeError("DB Commit Crash")):
+        files = {"file": ("crash-doc.pdf", BytesIO(sample_pdf_content), "application/pdf")}
+        response = client.post("/api/documents/upload", files=files)
+        assert response.status_code == 500
+        assert "database error" in response.json()["detail"].lower()
+
+    # Verify no file left on disk
+    assert len(list(temp_document_service.upload_dir.glob("*.pdf"))) == 0
+    # Verify no entry in manifest
+    assert client.get("/api/documents").json()["total"] == 0
+
 
 
 

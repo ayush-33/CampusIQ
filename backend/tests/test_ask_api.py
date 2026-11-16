@@ -286,3 +286,165 @@ def test_existing_endpoints_continue_working(client):
     # Search endpoint validation check
     search_resp = client.post("/api/search", json={"query": "   "})
     assert search_resp.status_code == 422
+
+
+# ---------------------------------------------------------------------------
+# 6. Answer Mode API Tests (Stage 2)
+# ---------------------------------------------------------------------------
+
+
+def test_ask_endpoint_default_answer_mode_is_document_plus_explanation(client):
+    mock_service = MagicMock(spec=AnswerGenerationService)
+    mock_service.generate_answer.return_value = AskResponse(
+        question="What is an operating system?",
+        answer="### Document Evidence\nAn OS manages resources [S1].\n\n### Additional AI Explanation\nThink of it as a conductor.",
+        citations=[],
+        retrieved_chunks_count=1,
+        insufficient_evidence=False,
+        answer_mode="document_plus_explanation",
+    )
+    app.dependency_overrides[get_answer_generation_service] = lambda: mock_service
+
+    response = client.post("/api/ask", json={"question": "What is an operating system?"})
+    assert response.status_code == 200
+    data = response.json()
+    assert data["answer_mode"] == "document_plus_explanation"
+
+    # Verify service received default answer_mode
+    called_req = mock_service.generate_answer.call_args[0][0]
+    assert called_req.answer_mode == "document_plus_explanation"
+
+
+@pytest.mark.parametrize("mode", ["strict_document", "general_tutor"])
+def test_ask_endpoint_custom_answer_modes(client, mode):
+    mock_service = MagicMock(spec=AnswerGenerationService)
+    mock_service.generate_answer.return_value = AskResponse(
+        question="What is an operating system?",
+        answer="OS answer text",
+        citations=[],
+        retrieved_chunks_count=1,
+        insufficient_evidence=False,
+        answer_mode=mode,
+    )
+    app.dependency_overrides[get_answer_generation_service] = lambda: mock_service
+
+    response = client.post(
+        "/api/ask",
+        json={"question": "What is an operating system?", "answer_mode": mode},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["answer_mode"] == mode
+
+    called_req = mock_service.generate_answer.call_args[0][0]
+    assert called_req.answer_mode == mode
+
+
+def test_ask_endpoint_invalid_answer_mode_returns_422(client):
+    response = client.post(
+        "/api/ask",
+        json={"question": "What is an OS?", "answer_mode": "unsupported_mode"},
+    )
+    assert response.status_code == 422
+
+
+# ---------------------------------------------------------------------------
+# 7. Stage 3.2C Conversational Fast Path & Academic Protection Tests
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "greeting_query",
+    [
+        "hi",
+        "Hello!",
+        "Good morning",
+        "Hi, how are you doing?",
+        "how are you?",
+        "thanks a lot",
+        "Thank you so much!",
+        "bye",
+        "Goodbye, see you later!",
+        "thanks, bye!",
+    ],
+)
+def test_ask_endpoint_greeting_fast_path_standalone_avoids_answer_service(client, greeting_query):
+    """Verifies that pure conversational messages return deterministic responses without calling RAG service."""
+    mock_service = MagicMock(spec=AnswerGenerationService)
+    app.dependency_overrides[get_answer_generation_service] = lambda: mock_service
+
+    response = client.post("/api/ask", json={"question": greeting_query})
+    assert response.status_code == 200
+    data = response.json()
+
+    # Must NOT call answer generation service (no embeddings, no ChromaDB, no Gemini)
+    mock_service.generate_answer.assert_not_called()
+
+    # Response contract assertions
+    assert data["question"] == greeting_query
+    assert isinstance(data["answer"], str)
+    assert len(data["answer"]) > 10
+    assert data["citations"] == []
+    assert data["retrieved_chunks_count"] == 0
+    assert data["insufficient_evidence"] is False
+    assert data["conversation_id"] is None
+    assert data["user_message_id"] is None
+    assert data["assistant_message_id"] is None
+    assert data["answer_mode"] == "document_plus_explanation"
+
+
+@pytest.mark.parametrize("mode", ["strict_document", "document_plus_explanation", "general_tutor"])
+def test_ask_endpoint_greeting_fast_path_preserves_answer_modes(client, mode):
+    """Verifies that fast path preserves user's requested answer mode without mutating it."""
+    mock_service = MagicMock(spec=AnswerGenerationService)
+    app.dependency_overrides[get_answer_generation_service] = lambda: mock_service
+
+    response = client.post(
+        "/api/ask",
+        json={"question": "Hello! How are you doing today?", "answer_mode": mode},
+    )
+    assert response.status_code == 200
+    data = response.json()
+
+    mock_service.generate_answer.assert_not_called()
+    assert data["answer_mode"] == mode
+    assert data["citations"] == []
+    assert data["retrieved_chunks_count"] == 0
+    assert data["insufficient_evidence"] is False
+
+
+@pytest.mark.parametrize(
+    "academic_query",
+    [
+        "Hi, explain vectors from my PDF.",
+        "Hello, explain machine learning.",
+        "Hey, what is DBMS?",
+        "Good morning, explain this algorithm.",
+        "Thanks, now explain recursion.",
+        "Hi, summarize chapter 2.",
+        "What is dynamic programming? Thanks.",
+        "Can you help me with calculus?",
+    ],
+)
+def test_ask_endpoint_academic_queries_strictly_bypass_fast_path(client, academic_query):
+    """Verifies that messages with academic questions/instructions strictly bypass fast path and invoke RAG."""
+    mock_service = MagicMock(spec=AnswerGenerationService)
+    mock_service.generate_answer.return_value = AskResponse(
+        question=academic_query,
+        answer="Academic answer content",
+        citations=[],
+        retrieved_chunks_count=1,
+        insufficient_evidence=False,
+    )
+    app.dependency_overrides[get_answer_generation_service] = lambda: mock_service
+
+    response = client.post("/api/ask", json={"question": academic_query})
+    assert response.status_code == 200
+    data = response.json()
+
+    # Must invoke the standard RAG answer generation service
+    mock_service.generate_answer.assert_called_once()
+    called_req = mock_service.generate_answer.call_args[0][0]
+    assert called_req.question == academic_query
+    assert data["answer"] == "Academic answer content"
+

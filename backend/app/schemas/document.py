@@ -4,7 +4,7 @@ These schemas define the external contract for document management.
 Internal details like storage paths or generated disk filenames are never exposed.
 """
 
-from typing import List
+from typing import List, Optional
 from pydantic import BaseModel, Field
 
 
@@ -16,6 +16,12 @@ class DocumentMetadata(BaseModel):
     content_type: str = Field(..., description="MIME content type (e.g. application/pdf)")
     size_bytes: int = Field(..., ge=0, description="Size of the saved file in bytes")
     uploaded_at: str = Field(..., description="ISO 8601 UTC upload timestamp")
+    sha256_hash: Optional[str] = Field(
+        default=None, description="SHA-256 cryptographic digest of document content"
+    )
+    indexing_status: Optional[str] = Field(
+        default=None, description="Vector indexing status (e.g. 'completed', 'pending')"
+    )
 
 
 class DocumentUploadResponse(BaseModel):

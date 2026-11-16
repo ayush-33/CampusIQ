@@ -355,3 +355,303 @@ def test_extract_source_ids_helper():
     assert extract_source_ids("No citations here.") == []
     assert extract_source_ids(None) == []
     assert extract_source_ids("Malformed [S] [s1] [1]") == []
+
+
+# ---------------------------------------------------------------------------
+# 4. Multi-Document & Grouped Citation Tests (Phase 3.7 Stage 1)
+# ---------------------------------------------------------------------------
+
+
+def test_parse_citations_multiple_comma_separated():
+    """Verify parser extracts multiple citations grouped with commas, preserving order."""
+    chunk1 = _create_mock_chunk(chunk_id="c1", document_name="Doc1.pdf", page_number=1, text="Fact 1")
+    chunk2 = _create_mock_chunk(chunk_id="c2", document_name="Doc2.pdf", page_number=2, text="Fact 2")
+    chunk3 = _create_mock_chunk(chunk_id="c3", document_name="Doc3.pdf", page_number=3, text="Fact 3")
+    evidence_map = {"S1": chunk1, "S2": chunk2, "S3": chunk3}
+
+    answer = "Tri-source evidence synthesized here [S1, S2, S3]."
+    citations = parse_citations(answer, evidence_map)
+
+    assert len(citations) == 3
+    assert [c.source_id for c in citations] == ["S1", "S2", "S3"]
+    assert citations[0].document_name == "Doc1.pdf"
+    assert citations[1].document_name == "Doc2.pdf"
+    assert citations[2].document_name == "Doc3.pdf"
+
+
+def test_parse_citations_consecutive_bracket_groups():
+    """Verify parser extracts citations from consecutive bracketed groups ([S1][S2] and [S1, S2][S3])."""
+    chunk1 = _create_mock_chunk(chunk_id="c1", document_name="Doc1.pdf", page_number=1, text="Fact 1")
+    chunk2 = _create_mock_chunk(chunk_id="c2", document_name="Doc2.pdf", page_number=2, text="Fact 2")
+    chunk3 = _create_mock_chunk(chunk_id="c3", document_name="Doc3.pdf", page_number=3, text="Fact 3")
+    evidence_map = {"S1": chunk1, "S2": chunk2, "S3": chunk3}
+
+    # Case A: [S1][S2]
+    ans_a = "Adjacent brackets [S1][S2]."
+    cits_a = parse_citations(ans_a, evidence_map)
+    assert [c.source_id for c in cits_a] == ["S1", "S2"]
+
+    # Case B: [S1, S2][S3]
+    ans_b = "Mixed adjacent brackets [S1, S2][S3]."
+    cits_b = parse_citations(ans_b, evidence_map)
+    assert [c.source_id for c in cits_b] == ["S1", "S2", "S3"]
+
+
+def test_parse_citations_multiple_groups_in_one_answer():
+    """Verify multiple citation groups distributed across paragraphs in one answer."""
+    chunk1 = _create_mock_chunk(chunk_id="c1", document_name="A.pdf", page_number=1)
+    chunk2 = _create_mock_chunk(chunk_id="c2", document_name="B.pdf", page_number=2)
+    chunk3 = _create_mock_chunk(chunk_id="c3", document_name="C.pdf", page_number=3)
+    chunk4 = _create_mock_chunk(chunk_id="c4", document_name="D.pdf", page_number=4)
+    chunk5 = _create_mock_chunk(chunk_id="c5", document_name="E.pdf", page_number=5)
+    evidence_map = {"S1": chunk1, "S2": chunk2, "S3": chunk3, "S4": chunk4, "S5": chunk5}
+
+    answer = (
+        "First claim references two sources [S1, S2]. "
+        "Second claim references single source [S3]. "
+        "Third claim references adjacent brackets [S4][S5]."
+    )
+    citations = parse_citations(answer, evidence_map)
+    assert [c.source_id for c in citations] == ["S1", "S2", "S3", "S4", "S5"]
+
+
+def test_parse_citations_grouped_with_duplicate_source_ids():
+    """Verify duplicate source IDs in grouped brackets are deduplicated while preserving first appearance."""
+    chunk1 = _create_mock_chunk(chunk_id="c1")
+    chunk2 = _create_mock_chunk(chunk_id="c2")
+    chunk3 = _create_mock_chunk(chunk_id="c3")
+    evidence_map = {"S1": chunk1, "S2": chunk2, "S3": chunk3}
+
+    # S2 repeated within same bracket, and S1/S2 repeated in later bracket
+    answer = "First group [S1, S2, S2]. Second group [S2, S1, S3]."
+    citations = parse_citations(answer, evidence_map)
+    assert [c.source_id for c in citations] == ["S1", "S2", "S3"]
+
+
+def test_parse_citations_mixture_of_valid_and_invalid_grouped_ids():
+    """Verify parser extracts valid source IDs from a bracket containing invalid siblings."""
+    chunk1 = _create_mock_chunk(chunk_id="c1", text="Trusted 1")
+    chunk2 = _create_mock_chunk(chunk_id="c2", text="Trusted 2")
+    evidence_map = {"S1": chunk1, "S2": chunk2}
+
+    # S99 is unsupported; S1 is valid
+    answer = "Mixed valid and invalid [S1, S99]. Fully invalid [S88, S77]. Another valid [S2, S50]."
+    citations = parse_citations(answer, evidence_map)
+    assert [c.source_id for c in citations] == ["S1", "S2"]
+
+
+def test_clean_unsupported_citations_grouped_mixed():
+    """Verify clean_unsupported_citations preserves valid sibling citations and strips only invalid IDs."""
+    valid_ids = {"S1", "S2"}
+    text = (
+        "Valid pair [S1, S2], mixed pair [S1, S99], all invalid [S98, S99], "
+        "adjacent mixed [S2][S88], array indexing arr[0], and counter [i]."
+    )
+    cleaned = clean_unsupported_citations(text, valid_ids)
+
+    # Valid citations preserved
+    assert "[S1, S2]" in cleaned
+    assert "[S1]" in cleaned
+    assert "[S2]" in cleaned
+
+    # Invalid citations stripped
+    assert "[S99]" not in cleaned
+    assert "[S98]" not in cleaned
+    assert "[S88]" not in cleaned
+
+    # Non-citation brackets preserved undamaged
+    assert "arr[0]" in cleaned
+    assert "[i]" in cleaned
+
+
+def test_extract_source_ids_grouped_and_consecutive():
+    """Verify extract_source_ids helper handles all grouped and adjacent formats."""
+    text = "Extract from [S1, S2] and [S3][S4] and [S1] plus invalid [0] [note]."
+    extracted = extract_source_ids(text)
+    assert extracted == ["S1", "S2", "S3", "S4", "S1"]
+
+
+def test_sic_and_zth_multidoc_citation_regression():
+    """Regression test reproducing the exact multi-document citation drop observed in Phase 3.7 audit.
+
+    Scenario:
+    - S1, S2, S3 originate from 'ZTH - Case Study (1).pdf'
+    - S4, S5 originate from 'SIC_Chapter2_Full_Solutions.pdf'
+    - Gemini generates text citing [S4, S5], [S1, S2], [S3], and [S1, S3].
+    - Prior bug: [S4, S5], [S1, S2], [S1, S3] were dropped, yielding only S3 (ZTH).
+    - Fixed behaviour: All 5 citations are extracted and both documents are present.
+    """
+    zth_id = "da0ab2bb01b34c61959ff4b61fadfbe1"
+    zth_name = "ZTH - Case Study (1).pdf"
+    sic_id = "836873ef50044ca6ac695e64260c9959"
+    sic_name = "SIC_Chapter2_Full_Solutions.pdf"
+
+    chunk_zth_1 = _create_mock_chunk(
+        chunk_id=f"{zth_id}_c0",
+        document_id=zth_id,
+        document_name=zth_name,
+        page_number=1,
+        text="ZTH is a business and financial services platform working with companies...",
+    )
+    chunk_zth_2 = _create_mock_chunk(
+        chunk_id=f"{zth_id}_c1",
+        document_id=zth_id,
+        document_name=zth_name,
+        page_number=2,
+        text="Technology vertical focuses on building software, digital products...",
+    )
+    chunk_zth_3 = _create_mock_chunk(
+        chunk_id=f"{zth_id}_c2",
+        document_id=zth_id,
+        document_name=zth_name,
+        page_number=2,
+        text="ZTH is now exploring a new vertical around Export Finance...",
+    )
+    chunk_sic_1 = _create_mock_chunk(
+        chunk_id=f"{sic_id}_c0",
+        document_id=sic_id,
+        document_name=sic_name,
+        page_number=1,
+        text="Samsung Innovation Campus - Chapter 2 Quiz (Full Solutions) 1. Vectors & Matrices with NumPy...",
+    )
+    chunk_sic_2 = _create_mock_chunk(
+        chunk_id=f"{sic_id}_c1",
+        document_id=sic_id,
+        document_name=sic_name,
+        page_number=1,
+        text="House price is in inverse proportion to CRIM. House price is in inverse proportion to NOX...",
+    )
+
+    evidence_map = {
+        "S1": chunk_zth_1,
+        "S2": chunk_zth_2,
+        "S3": chunk_zth_3,
+        "S4": chunk_sic_1,
+        "S5": chunk_sic_2,
+    }
+
+    # Exact Gemini response text from live database records
+    gemini_answer = """Based on the provided academic evidence:
+
+* **SIC Chapter 2:** The document provides full solutions for the Samsung Innovation Campus Chapter 2 Quiz, covering topics such as vectors and matrices with NumPy, calculating stock price using vectors, MNIST and efficient similarity, Boston Housing dataset interpretations (such as house price relationships with CRIM, NOX, RM, and AGE), distance metrics (Euclidean and cosine), eigenvalues, and inverse logistic functions [S4, S5].
+* **ZTH Case Study / Assignment:** ZTH is a business and financial services platform operating across multiple verticals, including Capital & Fundraising, Financial & Strategic Structuring, and Technology [S1, S2]. ZTH is exploring the introduction of a new "Export Finance" vertical to help businesses manage working-capital requirements between fulfilling international orders and receiving payments [S3]. The challenge for this assignment is to determine how Export Finance can naturally become part of the existing ZTH website (zth.co.in) and business ecosystem without redesigning or rebuilding the website from scratch [S1, S3]."""
+
+    citations = parse_citations(gemini_answer, evidence_map)
+
+    # 1. Total citation count must be 5 (all 5 valid sources extracted without dropping grouped brackets)
+    assert len(citations) == 5
+
+    # 2. Citations must follow order of appearance in text: S4, S5 first, then S1, S2, then S3
+    extracted_source_ids = [c.source_id for c in citations]
+    assert extracted_source_ids == ["S4", "S5", "S1", "S2", "S3"]
+
+    # 3. Document distribution: Both documents must be represented in citations
+    cited_docs = {c.document_name for c in citations}
+    assert cited_docs == {sic_name, zth_name}
+
+    cited_doc_ids = {c.document_id for c in citations}
+    assert cited_doc_ids == {sic_id, zth_id}
+
+    # 4. Verify exact metadata resolution for SIC and ZTH
+    sic_cits = [c for c in citations if c.document_name == sic_name]
+    assert len(sic_cits) == 2
+    assert sic_cits[0].source_id == "S4"
+    assert sic_cits[0].document_id == sic_id
+    assert sic_cits[0].page_number == 1
+    assert "Vectors & Matrices with NumPy" in sic_cits[0].excerpt
+
+    assert sic_cits[1].source_id == "S5"
+    assert sic_cits[1].document_id == sic_id
+    assert sic_cits[1].page_number == 1
+    assert "House price is in inverse proportion" in sic_cits[1].excerpt
+
+    zth_cits = [c for c in citations if c.document_name == zth_name]
+    assert len(zth_cits) == 3
+    assert zth_cits[0].source_id == "S1"
+    assert zth_cits[0].document_id == zth_id
+    assert zth_cits[0].page_number == 1
+
+    assert zth_cits[1].source_id == "S2"
+    assert zth_cits[1].document_id == zth_id
+    assert zth_cits[1].page_number == 2
+
+    assert zth_cits[2].source_id == "S3"
+    assert zth_cits[2].document_id == zth_id
+    assert zth_cits[2].page_number == 2
+
+
+# ---------------------------------------------------------------------------
+# 5. Answer Mode Schema & Prompt Tests (Stage 2)
+# ---------------------------------------------------------------------------
+
+
+def test_ask_request_answer_mode_defaults_to_document_plus_explanation():
+    req = AskRequest(question="What is backpropagation?")
+    assert req.answer_mode == "document_plus_explanation"
+
+
+@pytest.mark.parametrize(
+    "mode",
+    ["strict_document", "document_plus_explanation", "general_tutor", " STRICT_DOCUMENT "],
+)
+def test_ask_request_valid_answer_modes(mode):
+    req = AskRequest(question="What is backpropagation?", answer_mode=mode)
+    assert req.answer_mode == mode.strip().lower()
+
+
+@pytest.mark.parametrize("invalid_mode", ["creative", "fast", "expert", "summarize", 123])
+def test_ask_request_invalid_answer_mode_rejected(invalid_mode):
+    with pytest.raises(ValidationError) as exc_info:
+        AskRequest(question="What is backpropagation?", answer_mode=invalid_mode)
+    assert "Invalid answer_mode" in str(exc_info.value) or "answer_mode must be a string" in str(exc_info.value)
+
+
+def test_build_grounded_prompt_strict_mode():
+    chunk = _create_mock_chunk(chunk_id="c1", text="Neural networks learn weights via gradient descent.")
+    bundle = build_grounded_prompt(
+        question="How do neural networks learn?",
+        evidence_chunks=[chunk],
+        answer_mode="strict_document",
+    )
+    assert "Answer the user question based strictly on the retrieved academic evidence" in bundle.user_prompt
+    assert "### Document Evidence" not in bundle.user_prompt
+    assert "### Additional AI Explanation" not in bundle.user_prompt
+    assert "S1" in bundle.evidence_map
+
+
+def test_build_grounded_prompt_document_plus_explanation_mode():
+    chunk = _create_mock_chunk(chunk_id="c1", text="Activation functions introduce non-linearity.")
+    bundle = build_grounded_prompt(
+        question="Why use activation functions?",
+        evidence_chunks=[chunk],
+        answer_mode="document_plus_explanation",
+    )
+    assert "### Document Evidence" in bundle.user_prompt
+    assert "### Additional AI Explanation" in bundle.user_prompt
+    assert "Two-Section Structure" in bundle.system_instruction
+    assert "S1" in bundle.evidence_map
+
+
+def test_build_grounded_prompt_general_tutor_mode_without_evidence():
+    bundle = build_grounded_prompt(
+        question="Explain dynamic programming.",
+        evidence_chunks=[],
+        answer_mode="general_tutor",
+    )
+    assert "expert academic tutor" in bundle.system_instruction.lower()
+    assert "expert academic tutor" in bundle.user_prompt.lower()
+    assert bundle.evidence_map == {}
+    assert "Do not fabricate or invent document citations" in bundle.user_prompt
+
+
+def test_build_grounded_prompt_general_tutor_mode_with_evidence():
+    chunk = _create_mock_chunk(chunk_id="c1", text="Memoization stores results of expensive function calls.")
+    bundle = build_grounded_prompt(
+        question="What is memoization?",
+        evidence_chunks=[chunk],
+        answer_mode="general_tutor",
+    )
+    assert "S1" in bundle.evidence_map
+    assert "[S1] Document: Operating_Systems.pdf" in bundle.user_prompt
+    assert "expert academic tutor" in bundle.system_instruction.lower()
+

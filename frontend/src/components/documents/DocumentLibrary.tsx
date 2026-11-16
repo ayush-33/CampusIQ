@@ -327,9 +327,9 @@ export const DocumentLibrary: React.FC = () => {
   }
 
   return (
-    <Card className="flex flex-col h-full min-w-0 overflow-x-hidden">
+    <Card className="flex flex-col h-full min-h-0 min-w-0 overflow-hidden">
       {/* Workspace Header */}
-      <CardHeader className="flex-wrap gap-y-2">
+      <CardHeader className="shrink-0 flex-wrap gap-y-2">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="p-2 rounded-lg bg-indigo-50 text-indigo-600 shrink-0">
             <FileText className="w-4 h-4" />
@@ -364,9 +364,9 @@ export const DocumentLibrary: React.FC = () => {
         </div>
       </CardHeader>
 
-      <CardContent className="flex-1 flex flex-col gap-4 p-3.5 sm:p-5 min-w-0">
+      <CardContent className="flex-1 min-h-0 flex flex-col gap-3 p-3.5 sm:p-5 min-w-0 overflow-hidden">
         {/* Session Status Notice */}
-        <div className="p-2.5 sm:p-3 rounded-lg bg-slate-50 border border-slate-200/80 text-xs text-slate-600 flex items-start gap-2 leading-relaxed">
+        <div className="shrink-0 p-2.5 sm:p-3 rounded-lg bg-slate-50 border border-slate-200/80 text-xs text-slate-600 flex items-start gap-2 leading-relaxed">
           <Info className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
           <p className="min-w-0 flex-1">
             <span className="font-semibold text-slate-800">Session Status Note:</span>{' '}
@@ -380,7 +380,7 @@ export const DocumentLibrary: React.FC = () => {
         {notification && (
           <div
             role="alert"
-            className={`p-3 rounded-xl border text-xs flex items-start gap-2.5 animate-in fade-in transition-all ${
+            className={`shrink-0 p-3 rounded-xl border text-xs flex items-start gap-2.5 animate-in fade-in transition-all ${
               notification.type === 'success'
                 ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                 : notification.type === 'warning'
@@ -410,11 +410,13 @@ export const DocumentLibrary: React.FC = () => {
         )}
 
         {/* PDF Drag-and-Drop & Picker Upload Zone */}
-        <DocumentUploadZone onUpload={handleUpload} isUploading={isUploading} />
+        <div className="shrink-0">
+          <DocumentUploadZone onUpload={handleUpload} isUploading={isUploading} />
+        </div>
 
         {/* Document List Section */}
-        <div className="flex-1 flex flex-col min-w-0">
-          <div className="flex items-center justify-between mb-2">
+        <div className="flex-1 min-h-0 flex flex-col min-w-0 overflow-hidden">
+          <div className="flex items-center justify-between mb-2 shrink-0">
             <h4 className="text-xs font-semibold text-slate-700 uppercase tracking-wider">
               Uploaded Documents ({documents.length})
             </h4>
@@ -466,7 +468,7 @@ export const DocumentLibrary: React.FC = () => {
 
           {/* Document Cards List */}
           {!isLoadingInitial && !listError && documents.length > 0 && (
-            <div className="flex flex-col gap-2.5 min-w-0">
+            <div className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-2.5 min-w-0 pr-1">
               {documents.map((doc) => (
                 <DocumentItem
                   key={doc.id}
@@ -485,7 +487,7 @@ export const DocumentLibrary: React.FC = () => {
       </CardContent>
 
       {/* Footer Pipeline Info */}
-      <CardFooter className="text-xs text-slate-500 flex flex-wrap items-center justify-between gap-2">
+      <CardFooter className="shrink-0 text-xs text-slate-500 flex flex-wrap items-center justify-between gap-2">
         <span className="truncate">
           {documents.length} {documents.length === 1 ? 'document' : 'documents'} ready
         </span>

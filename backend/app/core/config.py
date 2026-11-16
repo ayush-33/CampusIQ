@@ -6,6 +6,7 @@ All paths are resolved predictably relative to the backend root directory.
 
 import os
 from pathlib import Path
+from typing import List
 from dotenv import load_dotenv
 
 # Path to backend root directory
@@ -24,6 +25,17 @@ class Settings:
         self.VERSION: str = os.getenv("VERSION", "0.1.0")
         self.API_V1_PREFIX: str = os.getenv("API_V1_PREFIX", "/api")
         self.ENVIRONMENT: str = os.getenv("ENVIRONMENT", "development")
+
+        # CORS Settings
+        raw_cors = os.getenv(
+            "CORS_ORIGINS",
+            "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000",
+        )
+        self.CORS_ORIGINS: List[str] = [
+            origin.strip()
+            for origin in raw_cors.split(",")
+            if origin.strip()
+        ]
 
         # Document storage & upload settings (Phase 3)
         self.UPLOAD_DIR: Path = Path(
@@ -59,6 +71,13 @@ class Settings:
             "CHROMA_COLLECTION_NAME", "campusiq_chunks"
         )
 
+        # Semantic Retrieval Settings (Phase 1)
+        try:
+            raw_min_sim = float(os.getenv("RETRIEVAL_MIN_SIMILARITY", "0.0"))
+        except (ValueError, TypeError):
+            raw_min_sim = 0.0
+        self.RETRIEVAL_MIN_SIMILARITY: float = max(0.0, min(1.0, raw_min_sim))
+
         # Grounded Answer Generation with Google Gemini (Phase 7)
         self.GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "").strip()
         self.GEMINI_MODEL_NAME: str = (
@@ -77,6 +96,41 @@ class Settings:
         except (ValueError, TypeError):
             raw_max_tokens = 1024
         self.GEMINI_MAX_OUTPUT_TOKENS: int = max(128, min(8192, raw_max_tokens))
+
+        # PostgreSQL Relational Database Settings (Phase 2)
+        self.DATABASE_URL: str = os.getenv("DATABASE_URL", "").strip()
+        try:
+            self.DB_POOL_SIZE: int = int(os.getenv("DB_POOL_SIZE", "5"))
+        except (ValueError, TypeError):
+            self.DB_POOL_SIZE = 5
+
+        try:
+            self.DB_MAX_OVERFLOW: int = int(os.getenv("DB_MAX_OVERFLOW", "10"))
+        except (ValueError, TypeError):
+            self.DB_MAX_OVERFLOW = 10
+
+        try:
+            self.DB_POOL_TIMEOUT: int = int(os.getenv("DB_POOL_TIMEOUT", "30"))
+        except (ValueError, TypeError):
+            self.DB_POOL_TIMEOUT = 30
+
+        try:
+            self.DB_POOL_RECYCLE: int = int(os.getenv("DB_POOL_RECYCLE", "1800"))
+        except (ValueError, TypeError):
+            self.DB_POOL_RECYCLE = 1800
+
+    @property
+    def masked_database_url(self) -> str:
+        """Return the database connection URL with credentials safely masked."""
+        if not self.DATABASE_URL:
+            return ""
+        try:
+            from sqlalchemy.engine import make_url
+
+            url = make_url(self.DATABASE_URL)
+            return url.render_as_string(hide_password=True)
+        except Exception:
+            return "postgresql+psycopg://***"
 
 
 settings = Settings()

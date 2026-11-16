@@ -529,3 +529,164 @@ def test_get_answer_generation_service_provider():
     svc2 = get_answer_generation_service()
     assert isinstance(svc1, AnswerGenerationService)
     assert svc1 is svc2
+
+
+# ---------------------------------------------------------------------------
+# Answer Modes Tests (Stage 2)
+# ---------------------------------------------------------------------------
+
+
+def test_generate_answer_default_answer_mode_is_document_plus_explanation():
+    chunk = _create_mock_chunk(chunk_id="c1", text="Heaps are complete binary trees.")
+    mock_retrieval = MagicMock(spec=RetrievalService)
+    mock_retrieval.search.return_value = SearchResponse(query="q", results_count=1, results=[chunk])
+
+    response_text = (
+        "### Document Evidence\n"
+        "A heap is a complete binary tree satisfying the heap property [S1].\n\n"
+        "### Additional AI Explanation\n"
+        "Think of a heap like a hierarchy where the root always holds the highest (or lowest) priority item."
+    )
+    fake_client = FakeGeminiClient(response_text=response_text)
+    service = AnswerGenerationService(retrieval_service=mock_retrieval, gemini_client=fake_client)
+
+    req = AskRequest(question="What is a heap?")
+    resp = service.generate_answer(req)
+
+    assert resp.answer_mode == "document_plus_explanation"
+    assert "### Document Evidence" in resp.answer
+    assert "### Additional AI Explanation" in resp.answer
+    assert len(resp.citations) == 1
+    assert resp.citations[0].source_id == "S1"
+    assert resp.insufficient_evidence is False
+
+
+def test_strict_document_mode_grounded_citations():
+    chunk = _create_mock_chunk(chunk_id="c1", text="QuickSort has O(n log n) average time complexity.")
+    mock_retrieval = MagicMock(spec=RetrievalService)
+    mock_retrieval.search.return_value = SearchResponse(query="q", results_count=1, results=[chunk])
+
+    fake_client = FakeGeminiClient(response_text="QuickSort average complexity is O(n log n) [S1].")
+    service = AnswerGenerationService(retrieval_service=mock_retrieval, gemini_client=fake_client)
+
+    req = AskRequest(question="What is QuickSort complexity?", answer_mode="strict_document")
+    resp = service.generate_answer(req)
+
+    assert resp.answer_mode == "strict_document"
+    assert "QuickSort average complexity is O(n log n) [S1]." in resp.answer
+    assert len(resp.citations) == 1
+    assert resp.citations[0].source_id == "S1"
+    assert resp.insufficient_evidence is False
+
+
+def test_strict_document_mode_refuses_unsupported_answers():
+    chunk = _create_mock_chunk(chunk_id="c1", text="Topic A details.")
+    mock_retrieval = MagicMock(spec=RetrievalService)
+    mock_retrieval.search.return_value = SearchResponse(query="q", results_count=1, results=[chunk])
+
+    fake_client = FakeGeminiClient(response_text=INSUFFICIENT_EVIDENCE_PHRASE)
+    service = AnswerGenerationService(retrieval_service=mock_retrieval, gemini_client=fake_client)
+
+    req = AskRequest(question="What is topic B?", answer_mode="strict_document")
+    resp = service.generate_answer(req)
+
+    assert resp.answer_mode == "strict_document"
+    assert resp.insufficient_evidence is True
+    assert resp.citations == []
+
+
+def test_document_plus_explanation_separates_grounded_and_supplementary_content():
+    chunk = _create_mock_chunk(chunk_id="c1", text="Dijkstra uses a priority queue.")
+    mock_retrieval = MagicMock(spec=RetrievalService)
+    mock_retrieval.search.return_value = SearchResponse(query="q", results_count=1, results=[chunk])
+
+    response_text = (
+        "### Document Evidence\n"
+        "Dijkstra's algorithm relies on a min-priority queue to select the next unvisited vertex [S1].\n\n"
+        "### Additional AI Explanation\n"
+        "To visualize this, imagine searching for the quickest road route by exploring all intersections."
+    )
+    fake_client = FakeGeminiClient(response_text=response_text)
+    service = AnswerGenerationService(retrieval_service=mock_retrieval, gemini_client=fake_client)
+
+    req = AskRequest(question="How does Dijkstra work?", answer_mode="document_plus_explanation")
+    resp = service.generate_answer(req)
+
+    assert resp.answer_mode == "document_plus_explanation"
+    assert "### Document Evidence" in resp.answer
+    assert "### Additional AI Explanation" in resp.answer
+    assert len(resp.citations) == 1
+    assert resp.citations[0].source_id == "S1"
+    assert resp.insufficient_evidence is False
+
+
+def test_document_plus_explanation_insufficient_document_evidence_flag():
+    chunk = _create_mock_chunk(chunk_id="c1", text="Unrelated text about operating systems.")
+    mock_retrieval = MagicMock(spec=RetrievalService)
+    mock_retrieval.search.return_value = SearchResponse(query="q", results_count=1, results=[chunk])
+
+    response_text = (
+        "### Document Evidence\n"
+        "The available academic documents do not contain direct evidence for this question.\n\n"
+        "### Additional AI Explanation\n"
+        "Quantum computing harnesses superposition and entanglement to perform calculations."
+    )
+    fake_client = FakeGeminiClient(response_text=response_text)
+    service = AnswerGenerationService(retrieval_service=mock_retrieval, gemini_client=fake_client)
+
+    req = AskRequest(question="What is quantum computing?", answer_mode="document_plus_explanation")
+    resp = service.generate_answer(req)
+
+    assert resp.answer_mode == "document_plus_explanation"
+    assert resp.insufficient_evidence is True
+    assert resp.citations == []
+    assert "Quantum computing harnesses superposition" in resp.answer
+
+
+def test_general_tutor_mode_works_without_documents_and_no_fabricated_citations():
+    mock_retrieval = MagicMock(spec=RetrievalService)
+
+    response_text = (
+        "Recursion is a programming technique where a function calls itself to solve a smaller instance "
+        "of the same problem. A base case is required to prevent infinite loops."
+    )
+    fake_client = FakeGeminiClient(response_text=response_text)
+    service = AnswerGenerationService(retrieval_service=mock_retrieval, gemini_client=fake_client)
+
+    req = AskRequest(question="Explain recursion.", answer_mode="general_tutor")
+    resp = service.generate_answer(req)
+
+    # Must NOT call retrieval search when no documents are targeted
+    mock_retrieval.search.assert_not_called()
+    assert resp.answer_mode == "general_tutor"
+    assert resp.retrieved_chunks_count == 0
+    assert resp.citations == []
+    assert resp.insufficient_evidence is False
+    assert "Recursion is a programming technique" in resp.answer
+
+
+def test_general_tutor_mode_with_attached_documents_uses_and_cites_them():
+    chunk = _create_mock_chunk(chunk_id="c1", text="Page replacement algorithms include FIFO, LRU, and Optimal.")
+    mock_retrieval = MagicMock(spec=RetrievalService)
+    mock_retrieval.search.return_value = SearchResponse(query="q", results_count=1, results=[chunk])
+
+    response_text = (
+        "As covered in your course notes, the primary page replacement algorithms are FIFO, LRU, and Optimal [S1]. "
+        "From a conceptual standpoint, LRU approximates optimal page replacement by tracking access recency."
+    )
+    fake_client = FakeGeminiClient(response_text=response_text)
+    service = AnswerGenerationService(retrieval_service=mock_retrieval, gemini_client=fake_client)
+
+    req = AskRequest(
+        question="What are page replacement algorithms?",
+        document_ids=["doc_1"],
+        answer_mode="general_tutor",
+    )
+    resp = service.generate_answer(req)
+
+    mock_retrieval.search.assert_called_once()
+    assert resp.answer_mode == "general_tutor"
+    assert resp.retrieved_chunks_count == 1
+    assert len(resp.citations) == 1
+    assert resp.citations[0].source_id == "S1"
+    assert resp.insufficient_evidence is False

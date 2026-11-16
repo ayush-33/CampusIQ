@@ -7,7 +7,7 @@ Fully decoupled from FastAPI HTTP concerns and PDF extraction.
 
 import math
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional, Sequence, Union
 
 import chromadb
 from app.core.config import settings
@@ -257,20 +257,22 @@ class VectorStoreService:
         query_embedding: List[float],
         top_k: int = 5,
         document_id: Optional[str] = None,
+        document_ids: Optional[Sequence[str]] = None,
     ) -> List[Dict[str, Any]]:
         """Performs nearest-neighbor similarity search using cosine distance.
 
         Args:
             query_embedding: Dense query vector with length matching self.dimension.
             top_k: Maximum number of nearest neighbors to retrieve (default: 5).
-            document_id: Optional document ID to restrict results to a specific document.
+            document_id: Optional single document ID to restrict results.
+            document_ids: Optional sequence of document IDs to restrict results to a subset.
 
         Returns:
             List[Dict[str, Any]]: Ranked list of matching chunk dictionaries containing
                 'chunk_id', 'text', 'metadata', and 'distance'. Empty list if no matches.
 
         Raises:
-            VectorValidationError: If query_embedding, top_k, or document_id fail validation.
+            VectorValidationError: If query_embedding, top_k, or document filters fail validation.
             VectorPersistenceError: If the ChromaDB query operation fails.
         """
         # 1. Validate top_k
@@ -296,14 +298,32 @@ class VectorStoreService:
                     f"Non-finite value ({val}) in query_embedding at dimension {val_idx}."
                 )
 
-        # 3. Validate document_id filter if provided
+        # 3. Validate document_id / document_ids filter if provided
         where_filter: Optional[Dict[str, Any]] = None
-        if document_id is not None:
-            if not isinstance(document_id, str) or not document_id.strip():
+        target_ids: List[str] = []
+
+        if document_ids is not None:
+            if not isinstance(document_ids, (list, tuple, set)):
+                raise VectorValidationError("document_ids must be a sequence of strings when provided.")
+            for idx, did in enumerate(document_ids):
+                if not isinstance(did, str) or isinstance(did, bool) or not did.strip():
+                    raise VectorValidationError(
+                        f"document_ids[{idx}] must be a non-empty string when provided."
+                    )
+                cleaned = did.strip()
+                if cleaned not in target_ids:
+                    target_ids.append(cleaned)
+        elif document_id is not None:
+            if not isinstance(document_id, str) or isinstance(document_id, bool) or not document_id.strip():
                 raise VectorValidationError(
                     "document_id filter must be a non-empty string when provided."
                 )
-            where_filter = {"document_id": document_id.strip()}
+            target_ids.append(document_id.strip())
+
+        if len(target_ids) == 1:
+            where_filter = {"document_id": target_ids[0]}
+        elif len(target_ids) > 1:
+            where_filter = {"document_id": {"$in": target_ids}}
 
         # 4. Handle empty collection safely
         total_count = self.count()

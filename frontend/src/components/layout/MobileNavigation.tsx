@@ -83,6 +83,51 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({
           <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 px-3 py-1">
             Workspaces
           </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              onSelectTab('sessions')
+              onClose()
+            }}
+            className={cn(
+              'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left cursor-pointer',
+              activeTab === 'sessions'
+                ? 'bg-indigo-50 text-indigo-700 font-semibold border border-indigo-200/60'
+                : 'text-slate-700 hover:bg-slate-50'
+            )}
+          >
+            <div className="flex items-center gap-3">
+              <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" />
+              <span>Study Sessions</span>
+            </div>
+            {activeTab === 'sessions' && (
+              <span className="w-1.5 h-1.5 rounded-full bg-indigo-600" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onSelectTab('ask')
+              onClose()
+            }}
+            className={cn(
+              'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left cursor-pointer',
+              activeTab === 'ask'
+                ? 'bg-indigo-50 text-indigo-700 font-semibold border border-indigo-200/60'
+                : 'text-slate-700 hover:bg-slate-50'
+            )}
+          >
+            <div className="flex items-center gap-3">
+              <MessageSquare className="w-4 h-4 text-indigo-600 shrink-0" />
+              <span>Ask & Chat</span>
+            </div>
+            {activeTab === 'ask' && (
+              <span className="w-1.5 h-1.5 rounded-full bg-indigo-600" />
+            )}
+          </button>
+
           <button
             type="button"
             onClick={() => {
@@ -104,38 +149,16 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({
               <span className="w-1.5 h-1.5 rounded-full bg-indigo-600" />
             )}
           </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              onSelectTab('ask')
-              onClose()
-            }}
-            className={cn(
-              'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left cursor-pointer',
-              activeTab === 'ask'
-                ? 'bg-indigo-50 text-indigo-700 font-semibold border border-indigo-200/60'
-                : 'text-slate-700 hover:bg-slate-50'
-            )}
-          >
-            <div className="flex items-center gap-3">
-              <MessageSquare className="w-4 h-4 text-indigo-600 shrink-0" />
-              <span>Ask CampusIQ</span>
-            </div>
-            {activeTab === 'ask' && (
-              <span className="w-1.5 h-1.5 rounded-full bg-indigo-600" />
-            )}
-          </button>
         </div>
 
         {/* Drawer Footer Information */}
         <div className="p-4 border-t border-slate-100 bg-slate-50/70">
           <div className="flex items-center gap-2 text-xs text-slate-500">
             <Sparkles className="w-3.5 h-3.5 text-indigo-500" />
-            <span>CampusIQ Phase 8 Foundation</span>
+            <span>VidyaAI Academic Platform</span>
           </div>
           <p className="text-[11px] text-slate-400 mt-1">
-            Academic knowledge assistant for student research
+            Grounded academic study assistant with verified citations
           </p>
         </div>
       </div>

@@ -1,5 +1,5 @@
 /**
- * CampusIQ Semantic Retrieval Types
+ * VidyaAI Semantic Retrieval Types
  * Aligned with backend Pydantic models in app/schemas/retrieval.py
  */
 
@@ -7,6 +7,7 @@ export interface SearchRequest {
   query: string;
   top_k?: number;
   document_id?: string | null;
+  document_ids?: string[] | null;
 }
 
 export interface SearchResultItem {
@@ -25,4 +26,3 @@ export interface SearchResponse {
   results_count: number;
   results: SearchResultItem[];
 }
-

@@ -1,4 +1,4 @@
-# CampusIQ Frontend Types
+# VidyaAI Frontend Types
 
 This directory contains TypeScript type definitions aligned with the backend FastAPI Pydantic schemas:
 

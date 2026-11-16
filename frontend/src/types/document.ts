@@ -1,5 +1,5 @@
 /**
- * CampusIQ Document Types
+ * VidyaAI Document Types
  * Aligned with backend Pydantic models in app/schemas/document.py
  */
 
@@ -9,6 +9,8 @@ export interface DocumentMetadata {
   content_type: string;
   size_bytes: number;
   uploaded_at: string;
+  sha256_hash?: string;
+  indexing_status?: string;
 }
 
 export interface DocumentListResponse {

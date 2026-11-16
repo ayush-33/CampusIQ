@@ -2,7 +2,7 @@ import React from 'react'
 import { BookOpen, Sparkles, Menu, X, FileText, MessageSquare } from 'lucide-react'
 import { cn } from '../../lib/utils'
 
-export type ActiveTab = 'documents' | 'ask'
+export type ActiveTab = 'documents' | 'ask' | 'sessions'
 
 export interface AppHeaderProps {
   activeTab: ActiveTab
@@ -18,7 +18,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   onToggleMobileMenu,
 }) => {
   return (
-    <header className="sticky top-0 z-30 w-full bg-white/95 backdrop-blur-xs border-b border-slate-200/90 shadow-2xs">
+    <header className="shrink-0 sticky top-0 z-30 w-full bg-white/95 backdrop-blur-xs border-b border-slate-200/90 shadow-2xs">
       <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-14 sm:h-16 gap-3">
           {/* Brand Identity */}
@@ -29,11 +29,11 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             <div className="min-w-0 flex flex-col">
               <div className="flex items-center gap-2">
                 <span className="text-base sm:text-lg font-bold text-slate-900 tracking-tight leading-none">
-                  CampusIQ
+                  VidyaAI
                 </span>
                 <span className="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200/70">
                   <Sparkles className="w-2.5 h-2.5" />
-                  AI Assistant
+                  Study Assistant
                 </span>
               </div>
               <p className="text-[11px] sm:text-xs text-slate-500 truncate leading-tight mt-0.5">
@@ -44,6 +44,20 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
           {/* Desktop / Tablet Section Navigation */}
           <nav aria-label="Primary" className="hidden md:flex items-center gap-1 bg-slate-100/90 p-1 rounded-lg border border-slate-200/80">
+            <button
+              type="button"
+              onClick={() => onTabChange('ask')}
+              aria-current={activeTab === 'ask' || activeTab === 'sessions' ? 'page' : undefined}
+              className={cn(
+                'flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all duration-150 cursor-pointer',
+                activeTab === 'ask' || activeTab === 'sessions'
+                  ? 'bg-white text-indigo-700 shadow-2xs font-semibold'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+              )}
+            >
+              <MessageSquare className="w-3.5 h-3.5" />
+              <span>Study Sessions & Ask</span>
+            </button>
             <button
               type="button"
               onClick={() => onTabChange('documents')}
@@ -57,20 +71,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             >
               <FileText className="w-3.5 h-3.5" />
               <span>Document Library</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onTabChange('ask')}
-              aria-current={activeTab === 'ask' ? 'page' : undefined}
-              className={cn(
-                'flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all duration-150 cursor-pointer',
-                activeTab === 'ask'
-                  ? 'bg-white text-indigo-700 shadow-2xs font-semibold'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
-              )}
-            >
-              <MessageSquare className="w-3.5 h-3.5" />
-              <span>Ask CampusIQ</span>
             </button>
           </nav>
 

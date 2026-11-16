@@ -104,7 +104,7 @@ describe('apiClient', () => {
       globalThis.fetch = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'))
 
       await expect(apiRequest('/documents')).rejects.toThrow(
-        'Unable to connect to the CampusIQ server'
+        'Unable to connect to the VidyaAI server'
       )
     })
   })

@@ -1,5 +1,5 @@
 /**
- * CampusIQ Document Service
+ * VidyaAI Document Service
  * Typed client methods for document management, extraction, and vector indexing.
  */
 
