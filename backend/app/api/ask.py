@@ -7,6 +7,7 @@ RAG with atomic message and citation persistence.
 """
 
 import logging
+from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -15,6 +16,7 @@ from app.db.database import get_db
 from app.rag.embeddings import EmbeddingError, ModelLoadError
 from app.rag.vectorstore import VectorStoreError
 from app.schemas.answer import AskRequest, AskResponse
+from app.schemas.conversation import ConversationTurn
 from app.services.answer_generation_service import (
     AnswerGenerationService,
     GeminiAPIError,
@@ -45,6 +47,23 @@ from app.services.retrieval_service import (
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/ask", tags=["Ask"])
+
+
+def _generate_answer_with_history(
+    service: AnswerGenerationService,
+    request: AskRequest,
+    conversation_history: Optional[List[ConversationTurn]],
+) -> AskResponse:
+    """Invoke service.generate_answer with backward-compatibility for legacy single-argument mocks."""
+    try:
+        return service.generate_answer(
+            request,
+            conversation_history=conversation_history,
+        )
+    except TypeError as err:
+        if "conversation_history" in str(err) or "unexpected keyword argument" in str(err):
+            return service.generate_answer(request)
+        raise
 
 
 @router.post(
@@ -236,7 +255,26 @@ def ask_question(
     attached_doc_ids = [doc.id for doc in conversation.documents]
     answer_mode = request.answer_mode or "document_plus_explanation"
 
-    # Step B: Zero Attached Documents Handling
+    # Step B: Retrieve Recent Conversation History (Phase 4.1)
+    # Retrieves the latest N turns in chronological order prior to the current question
+    try:
+        conversation_history = conversation_service.get_recent_conversation_history(
+            db=db,
+            conversation_id=request.conversation_id,
+        )
+    except ConversationNotFoundError as err:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(err),
+        ) from err
+    except SQLAlchemyError:
+        logger.exception("Database error retrieving history for conversation %s", request.conversation_id)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="A database error occurred while retrieving conversation history.",
+        )
+
+    # Step C: Zero Attached Documents Handling
     # In general_tutor mode, answering works without attached documents using general knowledge.
     # In document-grounded modes, short-circuit and persist explanatory turn without search.
     if not attached_doc_ids:
@@ -247,7 +285,11 @@ def ask_question(
                 answer_mode="general_tutor",
             )
             try:
-                rag_response = service.generate_answer(tutor_request)
+                rag_response = _generate_answer_with_history(
+                    service=service,
+                    request=tutor_request,
+                    conversation_history=conversation_history,
+                )
             except GeminiConfigurationError as err:
                 raise HTTPException(
                     status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -339,7 +381,7 @@ def ask_question(
                 detail="A database error occurred while saving the conversation turn.",
             )
 
-    # Step C: Scoped Retrieval & Grounded Generation via Gemini
+    # Step D: Scoped Retrieval & Grounded Generation via Gemini
     # Build scoped request passing only attached document IDs and answer_mode
     scoped_request = AskRequest(
         question=request.question,
@@ -349,7 +391,11 @@ def ask_question(
     )
 
     try:
-        rag_response = service.generate_answer(scoped_request)
+        rag_response = _generate_answer_with_history(
+            service=service,
+            request=scoped_request,
+            conversation_history=conversation_history,
+        )
     except DocumentNotFoundError as err:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

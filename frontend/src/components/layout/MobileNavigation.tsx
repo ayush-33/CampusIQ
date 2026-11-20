@@ -61,9 +61,9 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({
         className="fixed inset-y-0 right-0 w-full max-w-xs bg-white shadow-xl flex flex-col z-10 transition-transform duration-200"
       >
         {/* Drawer Header */}
-        <div className="flex items-center justify-between px-4 py-4 border-b border-slate-200/90">
+        <div className="flex items-center justify-between px-4 py-4 border-b border-[#f1edfa]">
           <div className="flex items-center gap-2.5">
-            <div className="flex items-center justify-center w-7 h-7 rounded-md bg-indigo-600 text-white">
+            <div className="flex items-center justify-center w-7 h-7 rounded-lg bg-purple-600 text-white shadow-2xs">
               <BookOpen className="w-4 h-4" />
             </div>
             <span className="font-bold text-slate-900 text-sm tracking-tight">Navigation</span>
@@ -72,7 +72,7 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close menu"
-            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-[#f3effe] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 cursor-pointer transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -93,16 +93,16 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({
             className={cn(
               'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left cursor-pointer',
               activeTab === 'sessions'
-                ? 'bg-indigo-50 text-indigo-700 font-semibold border border-indigo-200/60'
-                : 'text-slate-700 hover:bg-slate-50'
+                ? 'bg-[#f3effe] text-purple-700 font-semibold border border-purple-200/60'
+                : 'text-slate-700 hover:bg-[#faf8ff]'
             )}
           >
             <div className="flex items-center gap-3">
-              <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" />
+              <Sparkles className="w-4 h-4 text-purple-600 shrink-0" />
               <span>Study Sessions</span>
             </div>
             {activeTab === 'sessions' && (
-              <span className="w-1.5 h-1.5 rounded-full bg-indigo-600" />
+              <span className="w-1.5 h-1.5 rounded-full bg-purple-600" />
             )}
           </button>
 
@@ -115,16 +115,16 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({
             className={cn(
               'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left cursor-pointer',
               activeTab === 'ask'
-                ? 'bg-indigo-50 text-indigo-700 font-semibold border border-indigo-200/60'
-                : 'text-slate-700 hover:bg-slate-50'
+                ? 'bg-[#f3effe] text-purple-700 font-semibold border border-purple-200/60'
+                : 'text-slate-700 hover:bg-[#faf8ff]'
             )}
           >
             <div className="flex items-center gap-3">
-              <MessageSquare className="w-4 h-4 text-indigo-600 shrink-0" />
+              <MessageSquare className="w-4 h-4 text-purple-600 shrink-0" />
               <span>Ask & Chat</span>
             </div>
             {activeTab === 'ask' && (
-              <span className="w-1.5 h-1.5 rounded-full bg-indigo-600" />
+              <span className="w-1.5 h-1.5 rounded-full bg-purple-600" />
             )}
           </button>
 
@@ -137,24 +137,24 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({
             className={cn(
               'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left cursor-pointer',
               activeTab === 'documents'
-                ? 'bg-indigo-50 text-indigo-700 font-semibold border border-indigo-200/60'
-                : 'text-slate-700 hover:bg-slate-50'
+                ? 'bg-[#f3effe] text-purple-700 font-semibold border border-purple-200/60'
+                : 'text-slate-700 hover:bg-[#faf8ff]'
             )}
           >
             <div className="flex items-center gap-3">
-              <FileText className="w-4 h-4 text-indigo-600 shrink-0" />
+              <FileText className="w-4 h-4 text-purple-600 shrink-0" />
               <span>Document Library</span>
             </div>
             {activeTab === 'documents' && (
-              <span className="w-1.5 h-1.5 rounded-full bg-indigo-600" />
+              <span className="w-1.5 h-1.5 rounded-full bg-purple-600" />
             )}
           </button>
         </div>
 
         {/* Drawer Footer Information */}
-        <div className="p-4 border-t border-slate-100 bg-slate-50/70">
+        <div className="p-4 border-t border-[#f1edfa] bg-[#faf8ff]">
           <div className="flex items-center gap-2 text-xs text-slate-500">
-            <Sparkles className="w-3.5 h-3.5 text-indigo-500" />
+            <Sparkles className="w-3.5 h-3.5 text-purple-600" />
             <span>VidyaAI Academic Platform</span>
           </div>
           <p className="text-[11px] text-slate-400 mt-1">

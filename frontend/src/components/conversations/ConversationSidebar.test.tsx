@@ -78,11 +78,11 @@ describe('ConversationSidebar', () => {
     expect(screen.getByText('2 total')).toBeInTheDocument()
   })
 
-  it('triggers createConversation when New Study Session button is clicked', async () => {
-    const createSpy = vi.fn().mockResolvedValue({ id: 'conv_new' })
+  it('clears active conversation to open fresh workspace when New Study Session button is clicked', async () => {
+    const selectSpy = vi.fn().mockResolvedValue(undefined)
     vi.spyOn(convContext, 'useConversation').mockReturnValue({
       ...mockContextDefaults,
-      createConversation: createSpy,
+      setActiveConversationId: selectSpy,
     })
 
     render(<ConversationSidebar />)
@@ -92,7 +92,7 @@ describe('ConversationSidebar', () => {
       fireEvent.click(newBtn)
     })
 
-    expect(createSpy).toHaveBeenCalledTimes(1)
+    expect(selectSpy).toHaveBeenCalledWith(null)
   })
 
   it('triggers setActiveConversationId when a conversation is clicked', () => {

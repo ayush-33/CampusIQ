@@ -145,6 +145,12 @@ describe('App End-to-End Component Flow', () => {
 
     render(<App />)
 
+    // Select the study session from sidebar
+    await waitFor(() => {
+      expect(screen.getByText('Algorithms Midterm')).toBeInTheDocument()
+    })
+    fireEvent.click(screen.getByText('Algorithms Midterm'))
+
     // Wait for active conversation to load
     await waitFor(() => {
       expect(screen.getAllByRole('button', { name: /Manage Docs/i }).length).toBeGreaterThan(0)
@@ -232,6 +238,12 @@ describe('App End-to-End Component Flow', () => {
 
     render(<App />)
 
+    // Select the study session from sidebar
+    await waitFor(() => {
+      expect(screen.getByText('Algorithms Midterm')).toBeInTheDocument()
+    })
+    fireEvent.click(screen.getByText('Algorithms Midterm'))
+
     await waitFor(() => {
       expect(
         screen.getAllByLabelText(/Ask academic question/i).length
@@ -266,7 +278,7 @@ describe('App End-to-End Component Flow', () => {
     })
   })
 
-  it('restores active conversation from localStorage on mount if conversation exists in list', async () => {
+  it('opens with a fresh workspace on mount and loads conversation when clicked from sidebar', async () => {
     localStorage.setItem('vidyaai_active_conversation_id', 'conv_restored')
 
     const conv1 = {
@@ -307,8 +319,18 @@ describe('App End-to-End Component Flow', () => {
 
     render(<App />)
 
+    // On mount, conversations are listed in sidebar but no conversation is auto-loaded
     await waitFor(() => {
-      // Must fetch conv_restored, NOT conv_1
+      expect(screen.getAllByText('Database Internals').length).toBeGreaterThan(0)
+      expect(screen.getAllByText('Operating Systems').length).toBeGreaterThan(0)
+    })
+    expect(getConvSpy).not.toHaveBeenCalled()
+
+    // Clicking a conversation in the sidebar loads it
+    const convItem = screen.getAllByText('Database Internals')[0]
+    fireEvent.click(convItem)
+
+    await waitFor(() => {
       expect(getConvSpy).toHaveBeenCalledWith('conv_restored')
     })
   })

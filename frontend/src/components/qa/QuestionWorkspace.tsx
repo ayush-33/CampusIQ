@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react'
 import {
-  MessageSquare,
   Sparkles,
   Search,
   Send,
@@ -16,8 +15,9 @@ import {
   ShieldCheck,
   GraduationCap,
   Paperclip,
+  ChevronDown,
 } from 'lucide-react'
-import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from '../common/Card'
+import { Card, CardContent, CardFooter } from '../common/Card'
 import { Button } from '../common/Button'
 import { Badge } from '../common/Badge'
 import { Spinner } from '../common/Spinner'
@@ -118,11 +118,41 @@ export const QuestionWorkspace: React.FC = () => {
   // Client validation error for input
   const [inputValidationError, setInputValidationError] = useState<string | null>(null)
 
+  // Configuration controls collapsible state (expanded by default for immediate access)
+  const [isConfigExpanded, setIsConfigExpanded] = useState(true)
+
   // Chat Upload State
   const [uploadQueue, setUploadQueue] = useState<ChatUploadItem[]>([])
   const [isDragOverChat, setIsDragOverChat] = useState(false)
   const dragCounterRef = useRef(0)
   const chatFileInputRef = useRef<HTMLInputElement>(null)
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
+
+  // Auto-resize textarea to fit multi-line content up to a max-height of 144px (~6 lines)
+  useEffect(() => {
+    const textarea = textareaRef.current
+    if (!textarea) return
+
+    textarea.style.height = 'auto'
+    const nextHeight = Math.min(textarea.scrollHeight, 144)
+    textarea.style.height = `${Math.max(nextHeight, 36)}px`
+  }, [askQuery, searchQuery, mode])
+
+  const handleComposerKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter') {
+      if (e.shiftKey) {
+        // Shift + Enter: allow natural newline insertion
+        return
+      }
+      // Plain Enter: submit question or search
+      e.preventDefault()
+      if (mode === 'ask') {
+        handleAsk()
+      } else {
+        handleSearch()
+      }
+    }
+  }
 
   // Stage 3.2E: Asynchronous Question Submission Queue
   const [questionQueue, setQuestionQueue] = useState<QueuedQuestion[]>([])
@@ -449,12 +479,12 @@ export const QuestionWorkspace: React.FC = () => {
         prev.map((q) =>
           q.failedUploadId === itemId
             ? {
-                ...q,
-                status: 'pending',
-                failedUploadId: undefined,
-                failedDocName: undefined,
-                errorMessage: undefined,
-              }
+              ...q,
+              status: 'pending',
+              failedUploadId: undefined,
+              failedDocName: undefined,
+              errorMessage: undefined,
+            }
             : q
         )
       )
@@ -681,12 +711,12 @@ export const QuestionWorkspace: React.FC = () => {
             prev.map((item) =>
               item.id === q.id
                 ? {
-                    ...item,
-                    status: 'paused',
-                    failedUploadId: failedUpload.id,
-                    failedDocName: failedUpload.file.name,
-                    errorMessage: failedUpload.errorMessage || 'Upload failed',
-                  }
+                  ...item,
+                  status: 'paused',
+                  failedUploadId: failedUpload.id,
+                  failedDocName: failedUpload.file.name,
+                  errorMessage: failedUpload.errorMessage || 'Upload failed',
+                }
                 : item
             )
           )
@@ -869,46 +899,9 @@ export const QuestionWorkspace: React.FC = () => {
         : ''
 
   return (
-    <Card className="flex flex-col h-full min-h-0 min-w-0 overflow-hidden">
-      {/* Workspace Header */}
-      <CardHeader className="shrink-0 flex-wrap gap-y-2">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="p-2 rounded-lg bg-indigo-50 text-indigo-600 shrink-0">
-            {mode === 'ask' ? (
-              <MessageSquare className="w-4 h-4" />
-            ) : (
-              <Search className="w-4 h-4" />
-            )}
-          </div>
-          <div className="min-w-0">
-            <CardTitle>
-              {mode === 'ask'
-                ? convContext?.activeConversation?.title || 'Ask VidyaAI'
-                : 'Semantic Passage Search'}
-            </CardTitle>
-            <CardDescription className="truncate">
-              {mode === 'ask'
-                ? convContext?.activeConversation
-                  ? `Study Session • ${convContext.attachedDocuments.length} Attached Document${convContext.attachedDocuments.length !== 1 ? 's' : ''}`
-                  : 'Grounded academic answers synthesized with Gemini and citations'
-                : 'Direct ChromaDB vector retrieval across indexed course chunks'}
-            </CardDescription>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          <Badge
-            variant="indigo"
-            size="sm"
-            icon={mode === 'ask' ? <Sparkles className="w-3 h-3" /> : <Search className="w-3 h-3" />}
-          >
-            {mode === 'ask' ? 'Gemini Grounded Q&A' : 'ChromaDB Vector Store'}
-          </Badge>
-        </div>
-      </CardHeader>
-
+    <Card className="flex flex-col h-full min-h-0 min-w-0 overflow-hidden border-0 rounded-none shadow-none bg-white">
       <CardContent
-        className="relative flex-1 min-h-0 flex flex-col p-3 sm:p-4 gap-2.5 min-w-0 overflow-hidden"
+        className="relative flex-1 min-h-0 flex flex-col p-2.5 sm:p-3.5 gap-2 min-w-0 overflow-hidden bg-white"
         onDragEnter={handleDragEnter}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
@@ -916,12 +909,12 @@ export const QuestionWorkspace: React.FC = () => {
       >
         <ChatUploadDropzoneOverlay isDragOver={isDragOverChat} />
 
-        {/* Controls Bar: Mode Switcher, Document Scope Filter, Top-K Slider */}
-        <div className="shrink-0 flex flex-col gap-2.5 p-2.5 sm:p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-xs">
-          {/* Top Row: Mode Toggle + Document Selector */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+        {/* Compact Controls Toolbar */}
+        <div className="shrink-0 flex flex-col gap-1.5 p-2 sm:p-2.5 rounded-xl bg-[#faf8ff] border border-[#f1edfa] text-xs">
+          {/* Main Toolbar Row: Mode Switcher + Document Controls + Settings Toggle */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
             {/* Segmented Mode Switcher */}
-            <div className="flex p-0.5 bg-slate-200/80 rounded-lg shrink-0">
+            <div className="flex p-0.5 bg-[#f3effe] rounded-xl border border-[#ede8fc] shrink-0">
               <button
                 type="button"
                 onClick={() => {
@@ -929,14 +922,14 @@ export const QuestionWorkspace: React.FC = () => {
                   setInputValidationError(null)
                 }}
                 className={cn(
-                  'px-3 py-1.5 text-xs font-semibold rounded-md transition-all cursor-pointer flex items-center justify-center gap-1.5',
+                  'px-2.5 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer flex items-center justify-center gap-1.5',
                   mode === 'ask'
-                    ? 'bg-white text-indigo-700 shadow-2xs'
+                    ? 'bg-white text-purple-700 shadow-2xs'
                     : 'text-slate-600 hover:text-slate-900'
                 )}
                 aria-pressed={mode === 'ask'}
               >
-                <Sparkles className="w-3 h-3 text-indigo-600" />
+                <Sparkles className="w-3 h-3 text-purple-600" />
                 <span>Ask AI</span>
               </button>
 
@@ -947,128 +940,154 @@ export const QuestionWorkspace: React.FC = () => {
                   setInputValidationError(null)
                 }}
                 className={cn(
-                  'px-3 py-1.5 text-xs font-semibold rounded-md transition-all cursor-pointer flex items-center justify-center gap-1.5',
+                  'px-2.5 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer flex items-center justify-center gap-1.5',
                   mode === 'search'
-                    ? 'bg-white text-indigo-700 shadow-2xs'
+                    ? 'bg-white text-purple-700 shadow-2xs'
                     : 'text-slate-600 hover:text-slate-900'
                 )}
                 aria-pressed={mode === 'search'}
               >
-                <Search className="w-3 h-3 text-indigo-600" />
+                <Search className="w-3 h-3 text-purple-600" />
                 <span>Search Passages</span>
               </button>
             </div>
 
-            {/* Document Controls */}
-            {mode === 'ask' && convContext?.activeConversation ? (
-              /* Attached Documents Pill for Active Session */
-              <div className="flex items-center justify-between gap-2 min-w-0 flex-1 sm:max-w-md">
-                <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                  <FileText className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-                  <span className="text-xs text-slate-700 truncate font-medium">
-                    {convContext.attachedDocuments.length === 0
-                      ? 'No attached documents'
-                      : `${convContext.attachedDocuments.length} document${convContext.attachedDocuments.length !== 1 ? 's' : ''} attached`}
-                  </span>
-                </div>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setIsDocModalOpen(true)}
-                  leftIcon={<Layers className="w-3.5 h-3.5 text-indigo-600" />}
-                  className="text-xs bg-white border-slate-300 hover:bg-slate-50 shrink-0"
-                >
-                  Manage Docs
-                </Button>
-              </div>
-            ) : (
-              /* Scope Selection Dropdown (Used in Search mode & standalone test mode) */
-              <div className="flex items-center gap-1.5 min-w-0 flex-1 sm:max-w-md">
-                <Filter className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                <label htmlFor="document-scope-select" className="sr-only">
-                  Filter by Document
-                </label>
-
-                <select
-                  id="document-scope-select"
-                  value={selectValue}
-                  onChange={(e) => {
-                    const val = e.target.value
-                    if (val === '') {
-                      setSelectedDocIds([])
-                    } else if (val === '__multi__') {
-                      setIsMultiSelectOpen(true)
-                    } else {
-                      setSelectedDocIds([val])
-                    }
-                  }}
-                  onFocus={() => {
-                    listDocuments()
-                      .then((res) => {
-                        if (res.documents) setDocuments(res.documents)
-                      })
-                      .catch(() => { })
-                  }}
-                  disabled={isCurrentBusy}
-                  className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1 text-xs text-slate-700 truncate focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer disabled:opacity-50"
-                >
-                  <option value="">
-                    {documents.length === 0
-                      ? 'No indexed documents in library'
-                      : `All Documents (${documents.length})`}
-                  </option>
-                  {selectedDocIds.length > 1 && (
-                    <option value="__multi__">
-                      {selectedDocIds.length} Documents Selected (Multi-select)
-                    </option>
-                  )}
-                  {documents.map((doc) => (
-                    <option key={doc.id} value={doc.id}>
-                      {doc.filename}
-                    </option>
-                  ))}
-                </select>
-
-                {documents.length > 1 && (
-                  <button
+            {/* Document Controls & Advanced Settings Toggle */}
+            <div className="flex items-center gap-2 min-w-0 flex-1 justify-end">
+              {mode === 'ask' && convContext?.activeConversation ? (
+                /* Attached Documents Pill for Active Session */
+                <>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <FileText className="w-3.5 h-3.5 text-purple-600 shrink-0" />
+                    <span className="hidden sm:inline text-xs text-slate-700 truncate font-medium">
+                      {convContext.attachedDocuments.length === 0
+                        ? 'No attached documents'
+                        : `${convContext.attachedDocuments.length} document${convContext.attachedDocuments.length !== 1 ? 's' : ''} attached`}
+                    </span>
+                  </div>
+                  <Button
                     type="button"
-                    onClick={() => setIsMultiSelectOpen(!isMultiSelectOpen)}
-                    disabled={isCurrentBusy}
-                    className={cn(
-                      'px-2 py-1 text-xs font-medium rounded-lg border flex items-center gap-1 shrink-0 transition-colors cursor-pointer disabled:opacity-50',
-                      selectedDocIds.length > 1
-                        ? 'bg-indigo-50 border-indigo-300 text-indigo-700'
-                        : 'bg-white border-slate-300 text-slate-600 hover:bg-slate-50'
-                    )}
-                    title="Configure multi-document selection"
-                    aria-expanded={isMultiSelectOpen}
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setIsDocModalOpen(true)}
+                    leftIcon={<Layers className="w-3.5 h-3.5 text-purple-600" />}
+                    className="text-xs h-7 py-0 px-2.5 bg-white border-[#e9d5ff] hover:bg-[#f3effe] text-purple-700 hover:text-purple-800 shrink-0 shadow-2xs font-medium"
                   >
-                    <Layers className="w-3 h-3" />
-                    <span>Multi</span>
+                    Manage Docs
+                  </Button>
+                </>
+              ) : (
+                /* Scope Selection Dropdown (Used in Search mode & standalone test mode) */
+                <div className="flex items-center gap-1.5 min-w-0 max-w-xs flex-1">
+                  <Filter className="w-3.5 h-3.5 text-purple-500 shrink-0" />
+                  <label htmlFor="document-scope-select" className="sr-only">
+                    Filter by Document
+                  </label>
+
+                  <select
+                    id="document-scope-select"
+                    value={selectValue}
+                    onChange={(e) => {
+                      const val = e.target.value
+                      if (val === '') {
+                        setSelectedDocIds([])
+                      } else if (val === '__multi__') {
+                        setIsMultiSelectOpen(true)
+                      } else {
+                        setSelectedDocIds([val])
+                      }
+                    }}
+                    onFocus={() => {
+                      listDocuments()
+                        .then((res) => {
+                          if (res.documents) setDocuments(res.documents)
+                        })
+                        .catch(() => { })
+                    }}
+                    disabled={isCurrentBusy}
+                    className="w-full bg-white border border-[#e9d5ff] rounded-lg px-2.5 py-1 text-xs text-slate-700 truncate focus:outline-none focus:ring-1 focus:ring-purple-500 cursor-pointer disabled:opacity-50 shadow-2xs"
+                  >
+                    <option value="">
+                      {documents.length === 0
+                        ? 'No indexed documents in library'
+                        : `All Documents (${documents.length})`}
+                    </option>
                     {selectedDocIds.length > 1 && (
-                      <span className="w-4 h-4 rounded-full bg-indigo-600 text-white text-[10px] flex items-center justify-center font-bold">
-                        {selectedDocIds.length}
-                      </span>
+                      <option value="__multi__">
+                        {selectedDocIds.length} Documents Selected (Multi-select)
+                      </option>
                     )}
-                  </button>
+                    {documents.map((doc) => (
+                      <option key={doc.id} value={doc.id}>
+                        {doc.filename}
+                      </option>
+                    ))}
+                  </select>
+
+                  {documents.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => setIsMultiSelectOpen(!isMultiSelectOpen)}
+                      disabled={isCurrentBusy}
+                      className={cn(
+                        'px-2 py-1 text-xs font-medium rounded-lg border flex items-center gap-1 shrink-0 transition-colors cursor-pointer disabled:opacity-50 shadow-2xs',
+                        selectedDocIds.length > 1
+                          ? 'bg-[#f3effe] border-purple-300 text-purple-700 font-semibold'
+                          : 'bg-white border-[#e9d5ff] text-slate-600 hover:bg-[#f3effe] hover:text-purple-700'
+                      )}
+                      title="Configure multi-document selection"
+                      aria-expanded={isMultiSelectOpen}
+                    >
+                      <Layers className="w-3 h-3 text-purple-600" />
+                      <span>Multi</span>
+                      {selectedDocIds.length > 1 && (
+                        <span className="w-4 h-4 rounded-full bg-purple-600 text-white text-[10px] flex items-center justify-center font-bold">
+                          {selectedDocIds.length}
+                        </span>
+                      )}
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* Collapsible Configuration Controls Toggle */}
+              <button
+                type="button"
+                onClick={() => setIsConfigExpanded((prev) => !prev)}
+                className={cn(
+                  'flex items-center gap-1 px-2.5 h-7 rounded-lg border text-xs font-medium transition-colors cursor-pointer shrink-0 shadow-2xs',
+                  isConfigExpanded
+                    ? 'bg-[#f3effe] border-purple-300 text-purple-700 font-semibold'
+                    : 'bg-white border-[#e9d5ff] text-slate-600 hover:bg-[#f3effe] hover:text-purple-700'
                 )}
-              </div>
-            )}
+                aria-expanded={isConfigExpanded}
+                aria-label="Toggle answer configuration controls"
+                title={isConfigExpanded ? 'Collapse controls' : 'Configure answer mode & evidence chunks'}
+              >
+                <Sliders className="w-3 h-3" />
+                <span className="hidden sm:inline">Settings</span>
+                <ChevronDown
+                  className={cn(
+                    'w-3 h-3 text-slate-400 transition-transform duration-150',
+                    isConfigExpanded && 'rotate-180 text-purple-600'
+                  )}
+                />
+              </button>
+            </div>
           </div>
 
           {/* Multi-Document Selection Popover (Search mode / standalone) */}
           {isMultiSelectOpen && (
-            <div className="p-3 bg-white rounded-lg border border-indigo-200 shadow-sm space-y-2.5 animate-in fade-in">
+            <div className="p-3 bg-white rounded-xl border border-purple-200/80 shadow-md space-y-2.5 animate-in fade-in">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5 font-semibold text-xs text-slate-800">
-                  <Filter className="w-3.5 h-3.5 text-indigo-600" />
+                  <Filter className="w-3.5 h-3.5 text-purple-600" />
                   <span>Select Target Documents</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setIsMultiSelectOpen(false)}
-                  className="text-slate-400 hover:text-slate-600 cursor-pointer p-0.5 rounded"
+                  className="text-slate-400 hover:text-slate-600 cursor-pointer p-0.5 rounded transition-colors"
                   aria-label="Close document selector"
                 >
                   <X className="w-4 h-4" />
@@ -1086,10 +1105,10 @@ export const QuestionWorkspace: React.FC = () => {
                       type="button"
                       onClick={() => setSelectedDocIds([])}
                       className={cn(
-                        'px-2 py-1 rounded text-[11px] font-medium transition-colors cursor-pointer',
+                        'px-2 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer',
                         selectedDocIds.length === 0
-                          ? 'bg-indigo-600 text-white'
-                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                          ? 'bg-purple-600 text-white font-semibold'
+                          : 'bg-[#f3effe] text-purple-700 hover:bg-[#ede8fc]'
                       )}
                     >
                       All Documents (None selected)
@@ -1097,7 +1116,7 @@ export const QuestionWorkspace: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setSelectedDocIds(documents.map((d) => d.id))}
-                      className="px-2 py-1 rounded text-[11px] font-medium bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors cursor-pointer"
+                      className="px-2 py-1 rounded-md text-[11px] font-medium bg-[#f3effe] text-purple-700 hover:bg-[#ede8fc] transition-colors cursor-pointer"
                     >
                       Select All ({documents.length})
                     </button>
@@ -1105,20 +1124,20 @@ export const QuestionWorkspace: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setSelectedDocIds([])}
-                        className="px-2 py-1 rounded text-[11px] font-medium text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                        className="px-2 py-1 rounded-md text-[11px] font-medium text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
                       >
                         Clear Selection
                       </button>
                     )}
                   </div>
 
-                  <div className="max-h-44 overflow-y-auto space-y-1 border border-slate-200 rounded-lg p-2 bg-slate-50/50">
+                  <div className="max-h-44 overflow-y-auto space-y-1 border border-purple-100 rounded-lg p-2 bg-[#faf8ff]">
                     {documents.map((doc) => {
                       const isChecked = selectedDocIds.includes(doc.id)
                       return (
                         <label
                           key={doc.id}
-                          className="flex items-center gap-2 py-1 px-1.5 hover:bg-white rounded cursor-pointer text-xs text-slate-700"
+                          className="flex items-center gap-2 py-1 px-1.5 hover:bg-white rounded cursor-pointer text-xs text-slate-700 transition-colors"
                         >
                           <input
                             type="checkbox"
@@ -1130,7 +1149,7 @@ export const QuestionWorkspace: React.FC = () => {
                                   : [...prev, doc.id]
                               )
                             }}
-                            className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                            className="rounded border-slate-300 text-purple-600 focus:ring-purple-500 cursor-pointer"
                           />
                           <span className="truncate flex-1 font-medium">{doc.filename}</span>
                         </label>
@@ -1140,7 +1159,7 @@ export const QuestionWorkspace: React.FC = () => {
                 </>
               )}
 
-              <div className="flex justify-between items-center pt-1 border-t border-slate-100">
+              <div className="flex justify-between items-center pt-1 border-t border-[#f1edfa]">
                 <span className="text-[11px] text-slate-500">
                   {selectedDocIds.length === 0
                     ? `Searching All Documents (${documents.length})`
@@ -1158,17 +1177,105 @@ export const QuestionWorkspace: React.FC = () => {
             </div>
           )}
 
+          {/* Collapsible / Compact Configuration Controls Section */}
+          {isConfigExpanded && (
+            <div className="pt-2 border-t border-slate-200/60 flex flex-wrap items-center justify-between gap-2.5 animate-in fade-in duration-100">
+              {/* Answer Mode Selector (Visible in Ask AI mode) */}
+              {mode === 'ask' && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] font-semibold text-slate-600 shrink-0">
+                    Answer Mode:
+                  </span>
+                  <div className="flex flex-wrap p-0.5 bg-[#f3effe] rounded-xl border border-[#ede8fc] gap-0.5">
+                    <button
+                      type="button"
+                      onClick={() => handleAnswerModeChange('document_plus_explanation')}
+                      className={cn(
+                        'px-2 py-0.5 text-[11px] font-semibold rounded-md transition-all cursor-pointer flex items-center gap-1',
+                        answerMode === 'document_plus_explanation'
+                          ? 'bg-white text-purple-700 shadow-2xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      )}
+                      title="Document Evidence + AI Explanation (Default)"
+                      aria-pressed={answerMode === 'document_plus_explanation'}
+                    >
+                      <Sparkles className="w-3 h-3 text-purple-600" />
+                      <span>Doc + AI Explanation</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleAnswerModeChange('strict_document')}
+                      className={cn(
+                        'px-2 py-0.5 text-[11px] font-semibold rounded-md transition-all cursor-pointer flex items-center gap-1',
+                        answerMode === 'strict_document'
+                          ? 'bg-white text-purple-700 shadow-2xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      )}
+                      title="Strict Document Evidence Only"
+                      aria-pressed={answerMode === 'strict_document'}
+                    >
+                      <ShieldCheck className="w-3 h-3 text-emerald-600" />
+                      <span>Strict Document</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleAnswerModeChange('general_tutor')}
+                      className={cn(
+                        'px-2 py-0.5 text-[11px] font-semibold rounded-md transition-all cursor-pointer flex items-center gap-1',
+                        answerMode === 'general_tutor'
+                          ? 'bg-white text-purple-700 shadow-2xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      )}
+                      title="General Academic Tutor Knowledge"
+                      aria-pressed={answerMode === 'general_tutor'}
+                    >
+                      <GraduationCap className="w-3 h-3 text-amber-600" />
+                      <span>General Tutor</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Top-K Context Slider */}
+              <div className="flex items-center gap-2 ml-auto">
+                <Sliders className="w-3 h-3 text-slate-400 shrink-0" />
+                <span className="font-medium text-slate-600 text-[11px] shrink-0">
+                  {mode === 'ask' ? 'Top-K Evidence Chunks:' : 'Max Passages:'}
+                </span>
+                <input
+                  type="range"
+                  min={1}
+                  max={mode === 'ask' ? 10 : 50}
+                  value={mode === 'ask' ? askTopK : searchTopK}
+                  onChange={(e) => {
+                    const val = parseInt(e.target.value, 10)
+                    if (mode === 'ask') setAskTopK(val)
+                    else setSearchTopK(val)
+                  }}
+                  disabled={isCurrentBusy}
+                  className="w-20 sm:w-28 accent-purple-600 cursor-pointer disabled:cursor-not-allowed"
+                  aria-label={mode === 'ask' ? 'Top-K Evidence Chunks' : 'Max Passages'}
+                />
+                <span className="font-mono font-bold text-purple-700 text-xs w-4 text-right">
+                  {mode === 'ask' ? askTopK : searchTopK}
+                </span>
+              </div>
+            </div>
+          )}
+
           {/* Attached Document Chips for Active Conversation in Ask mode */}
           {mode === 'ask' && convContext?.activeConversation && convContext.attachedDocuments.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-200/60">
-              <span className="text-[11px] font-medium text-slate-500">Attached:</span>
+            <div className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-slate-200/60 max-h-16 overflow-y-auto">
+              <span className="text-[11px] font-medium text-slate-500 shrink-0">Attached:</span>
               {convContext.attachedDocuments.map((doc) => (
                 <span
                   key={doc.id}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 text-indigo-700 text-[11px] font-medium"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#f3effe] border border-[#e9d5ff] text-purple-700 text-[11px] font-medium"
                 >
-                  <FileText className="w-3 h-3 text-indigo-500 shrink-0" />
-                  <span className="max-w-[140px] truncate">{doc.filename}</span>
+                  <FileText className="w-3 h-3 text-purple-500 shrink-0" />
+                  <span className="max-w-[130px] truncate">{doc.filename}</span>
                   <button
                     type="button"
                     onClick={() => convContext.detachDocument(doc.id)}
@@ -1184,22 +1291,22 @@ export const QuestionWorkspace: React.FC = () => {
 
           {/* Selected Document Tags Pill Display (in Search mode or standalone) */}
           {(mode === 'search' || !convContext?.activeConversation) && selectedDocIds.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-200/60">
-              <span className="text-[11px] font-medium text-slate-500">Selected:</span>
+            <div className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-slate-200/60 max-h-16 overflow-y-auto">
+              <span className="text-[11px] font-medium text-slate-500 shrink-0">Selected:</span>
               {selectedDocIds.map((id) => {
                 const doc = documents.find((d) => d.id === id)
                 return (
                   <span
                     key={id}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 text-indigo-700 text-[11px] font-medium"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#f3effe] border border-[#e9d5ff] text-purple-700 text-[11px] font-medium"
                   >
-                    <span className="max-w-[140px] truncate">{doc?.filename || id}</span>
+                    <span className="max-w-[130px] truncate">{doc?.filename || id}</span>
                     <button
                       type="button"
                       onClick={() =>
                         setSelectedDocIds((prev) => prev.filter((x) => x !== id))
                       }
-                      className="hover:text-indigo-900 cursor-pointer p-0.5"
+                      className="hover:text-purple-900 cursor-pointer p-0.5"
                       aria-label={`Remove ${doc?.filename || id}`}
                     >
                       <X className="w-3 h-3" />
@@ -1209,95 +1316,6 @@ export const QuestionWorkspace: React.FC = () => {
               })}
             </div>
           )}
-
-          {/* Answer Mode Selector (Visible in Ask AI mode) */}
-          {mode === 'ask' && (
-            <div className="pt-2 border-t border-slate-200/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2 flex-wrap">
-              <div className="flex items-center gap-1.5 text-slate-600 font-medium">
-                <Sparkles className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-                <span>Answer Mode:</span>
-              </div>
-
-              <div className="flex flex-wrap p-0.5 bg-slate-200/80 rounded-lg gap-0.5">
-                <button
-                  type="button"
-                  onClick={() => handleAnswerModeChange('document_plus_explanation')}
-                  className={cn(
-                    'px-2.5 py-1 text-[11px] font-semibold rounded-md transition-all cursor-pointer flex items-center gap-1',
-                    answerMode === 'document_plus_explanation'
-                      ? 'bg-white text-indigo-700 shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  )}
-                  title="Document Evidence + AI Explanation (Default)"
-                  aria-pressed={answerMode === 'document_plus_explanation'}
-                >
-                  <Sparkles className="w-3 h-3 text-indigo-600" />
-                  <span>Doc + AI Explanation</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleAnswerModeChange('strict_document')}
-                  className={cn(
-                    'px-2.5 py-1 text-[11px] font-semibold rounded-md transition-all cursor-pointer flex items-center gap-1',
-                    answerMode === 'strict_document'
-                      ? 'bg-white text-indigo-700 shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  )}
-                  title="Strict Document Evidence Only"
-                  aria-pressed={answerMode === 'strict_document'}
-                >
-                  <ShieldCheck className="w-3 h-3 text-emerald-600" />
-                  <span>Strict Document</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleAnswerModeChange('general_tutor')}
-                  className={cn(
-                    'px-2.5 py-1 text-[11px] font-semibold rounded-md transition-all cursor-pointer flex items-center gap-1',
-                    answerMode === 'general_tutor'
-                      ? 'bg-white text-indigo-700 shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  )}
-                  title="General Academic Tutor Knowledge"
-                  aria-pressed={answerMode === 'general_tutor'}
-                >
-                  <GraduationCap className="w-3 h-3 text-amber-600" />
-                  <span>General Tutor</span>
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Top-K Context Slider */}
-          <div className="pt-2 border-t border-slate-200/60 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <Sliders className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              <span className="font-medium text-slate-600">
-                {mode === 'ask' ? 'Top-K Evidence Chunks:' : 'Max Passages:'}
-              </span>
-            </div>
-            <div className="flex items-center gap-2.5">
-              <input
-                type="range"
-                min={1}
-                max={mode === 'ask' ? 10 : 50}
-                value={mode === 'ask' ? askTopK : searchTopK}
-                onChange={(e) => {
-                  const val = parseInt(e.target.value, 10)
-                  if (mode === 'ask') setAskTopK(val)
-                  else setSearchTopK(val)
-                }}
-                disabled={isCurrentBusy}
-                className="w-24 sm:w-36 accent-indigo-600 cursor-pointer disabled:cursor-not-allowed"
-                aria-label={mode === 'ask' ? 'Top-K Evidence Chunks' : 'Max Passages'}
-              />
-              <span className="font-mono font-bold text-indigo-700 w-5 text-right">
-                {mode === 'ask' ? askTopK : searchTopK}
-              </span>
-            </div>
-          </div>
         </div>
 
         {/* Dynamic Workspace Body */}
@@ -1327,7 +1345,7 @@ export const QuestionWorkspace: React.FC = () => {
             ) : (
               /* No Active Conversation Welcome Screen */
               <div className="flex-1 min-h-0 flex flex-col items-center justify-center text-center py-8 px-4 overflow-y-auto">
-                <div className="w-14 h-14 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 mb-3.5 shadow-2xs">
+                <div className="w-14 h-14 rounded-2xl bg-[#f3effe] border border-purple-200/60 flex items-center justify-center text-purple-600 mb-3.5 shadow-2xs">
                   <Sparkles className="w-7 h-7" />
                 </div>
                 <h3 className="text-base font-bold text-slate-900 tracking-tight">
@@ -1355,7 +1373,7 @@ export const QuestionWorkspace: React.FC = () => {
             <div className="flex-1 min-h-0 overflow-y-auto space-y-4 min-w-0 pr-1">
               {isAsking && (
                 <div className="py-10 flex flex-col items-center justify-center text-center space-y-3">
-                  <Spinner size="lg" className="text-indigo-600" />
+                  <Spinner size="lg" className="text-purple-600" />
                   <div>
                     <p className="text-sm font-semibold text-slate-800">
                       Synthesizing Grounded Answer
@@ -1390,7 +1408,7 @@ export const QuestionWorkspace: React.FC = () => {
 
               {!isAsking && !askError && !askResponse && (
                 <div className="flex flex-col items-center justify-center text-center py-8">
-                  <div className="w-12 h-12 rounded-2xl bg-indigo-50 flex items-center justify-center text-indigo-600 mb-3 border border-indigo-100">
+                  <div className="w-12 h-12 rounded-2xl bg-[#f3effe] flex items-center justify-center text-purple-600 mb-3 border border-purple-200/60">
                     <Sparkles className="w-6 h-6" />
                   </div>
                   <h4 className="text-sm font-semibold text-slate-800 tracking-tight">
@@ -1448,7 +1466,7 @@ export const QuestionWorkspace: React.FC = () => {
             <div className="flex-1 min-h-0 overflow-y-auto space-y-4 min-w-0 pr-1">
               {isSearching && (
                 <div className="py-10 flex flex-col items-center justify-center text-center space-y-3">
-                  <Spinner size="lg" className="text-indigo-600" />
+                  <Spinner size="lg" className="text-purple-600" />
                   <div>
                     <p className="text-sm font-semibold text-slate-800">
                       Searching Academic Vector Store
@@ -1483,7 +1501,7 @@ export const QuestionWorkspace: React.FC = () => {
 
               {!isSearching && !searchError && !searchResponse && (
                 <div className="flex flex-col items-center justify-center text-center py-8">
-                  <div className="w-12 h-12 rounded-2xl bg-indigo-50 flex items-center justify-center text-indigo-600 mb-3 border border-indigo-100">
+                  <div className="w-12 h-12 rounded-2xl bg-[#f3effe] flex items-center justify-center text-purple-600 mb-3 border border-purple-200/60">
                     <Search className="w-6 h-6" />
                   </div>
                   <h4 className="text-sm font-semibold text-slate-800 tracking-tight">
@@ -1502,8 +1520,8 @@ export const QuestionWorkspace: React.FC = () => {
           )}
         </div>
 
-        {/* Input Bar Form */}
-        <div className="shrink-0 pt-2.5 border-t border-slate-100">
+        {/* Input Bar Form / Question Composer (Pinned to Bottom) */}
+        <div className="shrink-0 pt-2 border-t border-slate-100 bg-white">
           {inputValidationError && (
             <p className="text-xs text-rose-600 font-medium mb-1.5 animate-in fade-in">
               {inputValidationError}
@@ -1543,7 +1561,7 @@ export const QuestionWorkspace: React.FC = () => {
 
           <form
             onSubmit={mode === 'ask' ? handleAsk : handleSearch}
-            className="relative flex items-center rounded-xl border border-slate-300 bg-white focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-500/20 transition-all p-1.5 shadow-2xs"
+            className="relative flex items-end gap-1.5 sm:gap-2 p-1.5 sm:p-2 bg-white rounded-2xl border border-[#e2d9f3] shadow-xs focus-within:border-purple-500 focus-within:ring-2 focus-within:ring-purple-500/20 transition-all"
           >
             {mode === 'ask' && (
               <>
@@ -1567,7 +1585,7 @@ export const QuestionWorkspace: React.FC = () => {
                     chatFileInputRef.current?.click()
                   }}
                   disabled={mode === 'ask' && !convContext && isAsking}
-                  className="p-1.5 text-slate-400 hover:text-indigo-600 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
+                  className="p-2 text-slate-400 hover:text-purple-600 rounded-xl hover:bg-[#f3effe] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0 mb-0.5"
                   title="Upload academic PDF to attach"
                   aria-label="Upload PDF"
                 >
@@ -1576,9 +1594,10 @@ export const QuestionWorkspace: React.FC = () => {
               </>
             )}
 
-            <input
+            <textarea
+              ref={textareaRef}
               id="question-workspace-input"
-              type="text"
+              rows={1}
               value={mode === 'ask' ? askQuery : searchQuery}
               onChange={(e) => {
                 setInputValidationError(null)
@@ -1586,15 +1605,16 @@ export const QuestionWorkspace: React.FC = () => {
                 if (mode === 'ask') setAskQuery(e.target.value)
                 else setSearchQuery(e.target.value)
               }}
+              onKeyDown={handleComposerKeyDown}
               disabled={mode === 'ask' ? (!convContext && isAsking) : isSearching}
               placeholder={
                 mode === 'ask'
-                  ? 'Ask an academic question... (e.g. "What are the core concepts in Chapter 1?")'
+                  ? 'Ask an academic question... (Shift+Enter for newline)'
                   : 'Enter keywords or passage query... (e.g. "gradient descent optimization")'
               }
               aria-label={mode === 'ask' ? 'Ask academic question' : 'Search academic passages'}
               maxLength={1000}
-              className="w-full bg-transparent px-2.5 py-1.5 text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none disabled:cursor-not-allowed"
+              className="flex-1 min-h-[36px] max-h-36 bg-transparent px-2.5 py-2 text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none resize-none overflow-y-auto leading-relaxed"
             />
 
             <Button
@@ -1608,21 +1628,21 @@ export const QuestionWorkspace: React.FC = () => {
               }
               isLoading={mode === 'ask' ? (!convContext && isAsking) : isSearching}
               aria-label={mode === 'ask' ? 'Submit question' : 'Submit search'}
-              className="shrink-0"
+              className="w-9 h-9 p-0 rounded-xl shrink-0 mb-0.5 justify-center"
             >
               {mode === 'ask' ? (
-                <Send className="w-3.5 h-3.5" />
+                <Send className="w-4 h-4" />
               ) : (
-                <Search className="w-3.5 h-3.5" />
+                <Search className="w-4 h-4" />
               )}
             </Button>
           </form>
 
-          <div className="flex items-center justify-between text-[11px] text-slate-400 mt-1.5 px-1">
+          <div className="flex items-center justify-between text-[11px] text-slate-400 mt-1 px-1.5">
             <span>
               {hasActiveUploads ? (
-                <span className="text-indigo-600 font-medium flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse inline-block" />
+                <span className="text-purple-600 font-medium flex items-center gap-1.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-purple-500 animate-pulse inline-block" />
                   Document processing... You can send questions now; they will answer automatically once ready.
                 </span>
               ) : mode === 'ask' ? (
@@ -1631,14 +1651,15 @@ export const QuestionWorkspace: React.FC = () => {
                 'Direct semantic vector search (cosine similarity)'
               )}
             </span>
-            <span className="font-mono">
+            <span className="font-mono text-slate-400">
               {(mode === 'ask' ? askQuery : searchQuery).length}/1000
             </span>
           </div>
         </div>
       </CardContent>
 
-      <CardFooter className="text-xs text-slate-500 flex flex-wrap items-center justify-between gap-2">
+      {/* Workspace Footer */}
+      <CardFooter className="py-1.5 px-3 sm:px-4 border-t border-[#f1edfa] bg-[#faf8ff] text-[11px] text-slate-500 flex flex-wrap items-center justify-between gap-2 shrink-0">
         <span className="truncate">
           Scope:{' '}
           <span className="font-medium text-slate-700">
@@ -1651,7 +1672,7 @@ export const QuestionWorkspace: React.FC = () => {
                   : `${selectedDocIds.length} Documents Selected`}
           </span>
         </span>
-        <div className="flex items-center gap-2 text-slate-400 text-[11px]">
+        <div className="flex items-center gap-2 text-slate-400 text-[10px]">
           <span>Grounded RAG</span>
           <span>•</span>
           <span>PyMuPDF</span>

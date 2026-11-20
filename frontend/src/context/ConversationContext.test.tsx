@@ -34,7 +34,7 @@ describe('ConversationContext', () => {
     expect(result.current.messages).toEqual([])
   })
 
-  it('selects the first conversation when list is not empty on mount', async () => {
+  it('opens fresh workspace with null active conversation on initial mount even when list is not empty', async () => {
     const mockSummary = {
       id: 'conv_1',
       title: 'Session 1',
@@ -93,11 +93,24 @@ describe('ConversationContext', () => {
     const { result } = renderHook(() => useConversation(), { wrapper })
 
     await waitFor(() => {
-      expect(result.current.activeConversationId).toBe('conv_1')
-      expect(result.current.activeConversation).toEqual(mockDetail)
-      expect(result.current.attachedDocuments).toEqual(mockDetail.documents)
-      expect(result.current.messages).toHaveLength(1)
+      expect(result.current.isLoadingConversations).toBe(false)
     })
+
+    // Issue 2: Must NOT automatically select the conversation on mount
+    expect(result.current.conversations).toHaveLength(1)
+    expect(result.current.activeConversationId).toBeNull()
+    expect(result.current.activeConversation).toBeNull()
+    expect(result.current.messages).toEqual([])
+
+    // Selecting it explicitly loads conversation details and messages
+    await act(async () => {
+      await result.current.setActiveConversationId('conv_1')
+    })
+
+    expect(result.current.activeConversationId).toBe('conv_1')
+    expect(result.current.activeConversation).toEqual(mockDetail)
+    expect(result.current.attachedDocuments).toEqual(mockDetail.documents)
+    expect(result.current.messages).toHaveLength(1)
   })
 
   it('creates a new conversation and sets it active', async () => {
@@ -183,7 +196,11 @@ describe('ConversationContext', () => {
     const { result } = renderHook(() => useConversation(), { wrapper })
 
     await waitFor(() => {
-      expect(result.current.activeConversationId).toBe('conv_1')
+      expect(result.current.isLoadingConversations).toBe(false)
+    })
+
+    await act(async () => {
+      await result.current.setActiveConversationId('conv_1')
     })
 
     await act(async () => {
@@ -228,7 +245,11 @@ describe('ConversationContext', () => {
     const { result } = renderHook(() => useConversation(), { wrapper })
 
     await waitFor(() => {
-      expect(result.current.activeConversationId).toBe('conv_1')
+      expect(result.current.isLoadingConversations).toBe(false)
+    })
+
+    await act(async () => {
+      await result.current.setActiveConversationId('conv_1')
     })
 
     await act(async () => {
@@ -404,6 +425,14 @@ describe('ConversationContext', () => {
     const { result } = renderHook(() => useConversation(), { wrapper })
 
     await waitFor(() => {
+      expect(result.current.isLoadingConversations).toBe(false)
+    })
+
+    await act(async () => {
+      await result.current.setActiveConversationId('conv_custom')
+    })
+
+    await waitFor(() => {
       expect(result.current.activeConversationId).toBe('conv_custom')
     })
 
@@ -487,7 +516,11 @@ describe('ConversationContext', () => {
     const { result } = renderHook(() => useConversation(), { wrapper })
 
     await waitFor(() => {
-      expect(result.current.activeConversationId).toBe('conv_1')
+      expect(result.current.isLoadingConversations).toBe(false)
+    })
+
+    await act(async () => {
+      await result.current.setActiveConversationId('conv_1')
     })
 
     await act(async () => {
@@ -557,7 +590,11 @@ describe('ConversationContext', () => {
     const { result } = renderHook(() => useConversation(), { wrapper })
 
     await waitFor(() => {
-      expect(result.current.activeConversationId).toBe('conv_1')
+      expect(result.current.isLoadingConversations).toBe(false)
+    })
+
+    await act(async () => {
+      await result.current.setActiveConversationId('conv_1')
     })
 
     await act(async () => {
@@ -705,7 +742,11 @@ describe('ConversationContext', () => {
     const { result } = renderHook(() => useConversation(), { wrapper })
 
     await waitFor(() => {
-      expect(result.current.activeConversationId).toBe('conv_existing')
+      expect(result.current.isLoadingConversations).toBe(false)
+    })
+
+    await act(async () => {
+      await result.current.setActiveConversationId('conv_existing')
     })
 
     await act(async () => {

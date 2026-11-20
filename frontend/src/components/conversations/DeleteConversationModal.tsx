@@ -38,7 +38,7 @@ export const DeleteConversationModal: React.FC<DeleteConversationModalProps> = (
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs transition-opacity duration-150 animate-in fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs transition-opacity duration-150 animate-in fade-in"
       onClick={(e) => {
         if (e.target === e.currentTarget && !isDeleting) {
           onCancel()
@@ -51,7 +51,7 @@ export const DeleteConversationModal: React.FC<DeleteConversationModalProps> = (
         aria-modal="true"
         aria-labelledby="delete-conv-dialog-title"
         aria-describedby="delete-conv-dialog-description"
-        className="w-full max-w-md bg-white rounded-2xl shadow-xl border border-slate-200/90 overflow-hidden transform transition-all duration-150"
+        className="w-full max-w-md bg-white rounded-2xl shadow-xl border border-[#f1edfa] overflow-hidden transform transition-all duration-150"
       >
         <div className="p-5 sm:p-6">
           <div className="flex items-start gap-3.5">
@@ -79,7 +79,7 @@ export const DeleteConversationModal: React.FC<DeleteConversationModalProps> = (
           </div>
         </div>
 
-        <div className="px-5 py-3.5 sm:px-6 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2.5">
+        <div className="px-5 py-3.5 sm:px-6 bg-[#faf8ff] border-t border-[#f1edfa] flex items-center justify-end gap-2.5">
           <Button
             ref={cancelButtonRef}
             variant="outline"

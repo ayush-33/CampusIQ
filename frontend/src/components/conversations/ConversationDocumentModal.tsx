@@ -115,19 +115,19 @@ export const ConversationDocumentModal: React.FC<ConversationDocumentModalProps>
       role="dialog"
       aria-modal="true"
       aria-labelledby="attached-docs-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs transition-opacity duration-150 animate-in fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/40 backdrop-blur-xs transition-opacity duration-150 animate-in fade-in"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
     >
       <div
         ref={modalRef}
-        className="w-full max-w-xl bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden flex flex-col max-h-[85vh]"
+        className="w-full max-w-xl bg-white rounded-2xl shadow-xl border border-[#f1edfa] overflow-hidden flex flex-col max-h-[85vh]"
       >
         {/* Modal Header */}
-        <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between">
+        <div className="p-4 sm:p-5 border-b border-[#f1edfa] flex items-center justify-between">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600 shrink-0">
+            <div className="p-2 rounded-xl bg-[#f3effe] text-purple-600 shrink-0">
               <BookOpen className="w-4 h-4" />
             </div>
             <div className="min-w-0">
@@ -147,14 +147,14 @@ export const ConversationDocumentModal: React.FC<ConversationDocumentModalProps>
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-[#f3effe] transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Modal Controls / Search */}
-        <div className="p-3.5 sm:px-5 bg-slate-50/80 border-b border-slate-100 flex items-center justify-between gap-3">
+        <div className="p-3.5 sm:px-5 bg-[#faf8ff] border-b border-[#f1edfa] flex items-center justify-between gap-3">
           <div className="relative flex-1">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
@@ -162,10 +162,10 @@ export const ConversationDocumentModal: React.FC<ConversationDocumentModalProps>
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search library documents..."
-              className="w-full bg-white border border-slate-200 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+              className="w-full bg-white border border-[#e9d5ff] rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-purple-500 focus:border-purple-400"
             />
           </div>
-          <span className="text-xs font-semibold text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-md border border-indigo-200/60 shrink-0">
+          <span className="text-xs font-semibold text-purple-700 bg-[#f3effe] px-2.5 py-1 rounded-md border border-purple-200/60 shrink-0">
             {attachedDocuments.length} Attached
           </span>
         </div>
@@ -174,7 +174,7 @@ export const ConversationDocumentModal: React.FC<ConversationDocumentModalProps>
         <div className="flex-1 overflow-y-auto p-4 space-y-2">
           {isLoadingLibrary ? (
             <div className="py-12 flex flex-col items-center justify-center text-center space-y-2">
-              <Spinner size="md" className="text-indigo-600" />
+              <Spinner size="md" className="text-purple-600" />
               <p className="text-xs text-slate-500">Loading document library...</p>
             </div>
           ) : libraryError ? (
@@ -205,8 +205,8 @@ export const ConversationDocumentModal: React.FC<ConversationDocumentModalProps>
                   className={cn(
                     'p-3 rounded-xl border transition-all flex items-center justify-between gap-3 text-xs',
                     isAttached
-                      ? 'bg-indigo-50/50 border-indigo-200/80 shadow-2xs'
-                      : 'bg-white border-slate-200/80 hover:border-slate-300'
+                      ? 'bg-[#f3effe]/60 border-purple-200/80 shadow-2xs'
+                      : 'bg-white border-slate-200/80 hover:border-purple-200 hover:bg-[#faf8ff]/50'
                   )}
                 >
                   <div className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -214,7 +214,7 @@ export const ConversationDocumentModal: React.FC<ConversationDocumentModalProps>
                       className={cn(
                         'p-2 rounded-lg shrink-0',
                         isAttached
-                          ? 'bg-indigo-600 text-white'
+                          ? 'bg-purple-600 text-white'
                           : 'bg-slate-100 text-slate-500'
                       )}
                     >
@@ -261,7 +261,7 @@ export const ConversationDocumentModal: React.FC<ConversationDocumentModalProps>
         </div>
 
         {/* Modal Footer */}
-        <div className="p-3.5 sm:px-5 bg-slate-50 border-t border-slate-100 flex items-center justify-between">
+        <div className="p-3.5 sm:px-5 bg-[#faf8ff] border-t border-[#f1edfa] flex items-center justify-between">
           <p className="text-[11px] text-slate-400">
             {attachedDocuments.length === 0
               ? 'No documents attached. Questions will search across entire index or prompt for materials.'

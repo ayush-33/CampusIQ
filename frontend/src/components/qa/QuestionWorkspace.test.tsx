@@ -30,9 +30,8 @@ describe('QuestionWorkspace UI', () => {
   it('renders initial Ask VidyaAI view with empty state cards and document options', async () => {
     render(<QuestionWorkspace />)
 
-    expect(screen.getByText('Ask VidyaAI')).toBeInTheDocument()
-    expect(screen.getByText(/Grounded academic answers synthesized with Gemini/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Ask AI/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Ask AI/i })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('button', { name: /Search Passages/i })).toBeInTheDocument()
 
     // Verify document scope dropdown populated
@@ -52,7 +51,7 @@ describe('QuestionWorkspace UI', () => {
     const searchTab = screen.getByRole('button', { name: /Search Passages/i })
     fireEvent.click(searchTab)
 
-    expect(screen.getByText('Semantic Passage Search')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Search Passages/i })).toHaveAttribute('aria-pressed', 'true')
     expect(
       screen.getByText(/Direct vector passage retrieval/i)
     ).toBeInTheDocument()
@@ -64,7 +63,7 @@ describe('QuestionWorkspace UI', () => {
     const askTab = screen.getByRole('button', { name: /Ask AI/i })
     fireEvent.click(askTab)
 
-    expect(screen.getByText('Ask VidyaAI')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Ask AI/i })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('validates empty questions before submitting', async () => {

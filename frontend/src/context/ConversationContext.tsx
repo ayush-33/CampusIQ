@@ -213,6 +213,7 @@ export const ConversationProvider: React.FC<{ children: React.ReactNode }> = ({
   // -------------------------------------------------------------------------
   const setActiveConversationId = useCallback(async (id: string | null) => {
     const requestId = ++activeRequestIdRef.current
+    activeConversationIdRef.current = id
     setActiveConvIdState(id)
     setTurnError(null)
 
@@ -354,27 +355,15 @@ export const ConversationProvider: React.FC<{ children: React.ReactNode }> = ({
         setConversations(list)
         setTotalConversations(res.total || 0)
 
-        // Clarification 1 & Phase 3.6: If no conversations exist, do NOT automatically create one.
-        // If conversations exist, restore saved active conversation from localStorage or fallback to first.
-        if (list.length > 0) {
-          let targetId = list[0].id
-          try {
-            const savedId = localStorage.getItem(STORAGE_KEY_ACTIVE_CONV)
-            if (savedId && list.some((c) => c.id === savedId)) {
-              targetId = savedId
-            }
-          } catch {
-            // Ignore localStorage read errors
-          }
-          setActiveConversationId(targetId)
-        } else {
-          try {
-            localStorage.removeItem(STORAGE_KEY_ACTIVE_CONV)
-          } catch {
-            // Ignore localStorage removal errors
-          }
-          setActiveConversationId(null)
+        // Issue 2: On initial application launch, open a fresh, empty study workspace.
+        // Do NOT automatically load the previously active conversation or fallback to first.
+        // Previous conversations remain visible in the Study Sessions sidebar.
+        try {
+          localStorage.removeItem(STORAGE_KEY_ACTIVE_CONV)
+        } catch {
+          // Ignore localStorage removal errors
         }
+        setActiveConversationId(null)
       })
       .catch((err) => {
         if (ignore) return

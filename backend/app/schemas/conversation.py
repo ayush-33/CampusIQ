@@ -184,3 +184,49 @@ class AttachDocumentRequest(BaseModel):
         description="Unique identifier of document to attach",
     )
 
+
+class ConversationTurn(BaseModel):
+    """Clean representation of an individual message turn for conversational RAG.
+
+    Decoupled from database ORM session state and citation metadata.
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+    role: str = Field(
+        ...,
+        description="Message author role ('user', 'assistant', or 'system')",
+    )
+    content: str = Field(
+        ...,
+        min_length=1,
+        description="Text content of the conversation message",
+    )
+    created_at: Optional[datetime] = Field(
+        default=None,
+        description="Timestamp when the message was recorded",
+    )
+
+    @field_validator("role", mode="before")
+    @classmethod
+    def validate_role(cls, v: Any) -> str:
+        if not isinstance(v, str):
+            raise ValueError("Role must be a string.")
+        cleaned = v.strip().lower()
+        if cleaned not in ("user", "assistant", "system"):
+            raise ValueError(
+                f"Invalid role '{v}'. Must be 'user', 'assistant', or 'system'."
+            )
+        return cleaned
+
+    @field_validator("content", mode="before")
+    @classmethod
+    def validate_content(cls, v: Any) -> str:
+        if not isinstance(v, str):
+            raise ValueError("Content must be a string.")
+        trimmed = v.strip()
+        if not trimmed:
+            raise ValueError("Message content cannot be empty or whitespace only.")
+        return trimmed
+
+

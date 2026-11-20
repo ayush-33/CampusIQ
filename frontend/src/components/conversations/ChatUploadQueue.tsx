@@ -66,18 +66,18 @@ export const ChatUploadQueue: React.FC<ChatUploadQueueProps> = ({
   const errorCount = items.filter((i) => i.stage === 'error').length
 
   return (
-    <div className="mb-3 rounded-xl border border-indigo-200/80 bg-white/95 shadow-sm p-3 space-y-2.5 animate-in fade-in">
+    <div className="mb-3 rounded-xl border border-purple-200/80 bg-white/95 shadow-sm p-3 space-y-2.5 animate-in fade-in">
       {/* Header bar */}
-      <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+      <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#f1edfa]">
         <div className="flex items-center gap-2">
-          <Upload className="w-4 h-4 text-indigo-600" />
+          <Upload className="w-4 h-4 text-purple-600" />
           <span className="text-xs font-bold text-slate-800">
             {activeCount > 0
               ? `Processing ${activeCount} Document${activeCount > 1 ? 's' : ''}...`
               : 'Chat Document Uploads'}
           </span>
           {activeCount > 0 && (
-            <Badge variant="indigo" size="sm">
+            <Badge variant="purple" size="sm">
               In Progress
             </Badge>
           )}
@@ -92,7 +92,7 @@ export const ChatUploadQueue: React.FC<ChatUploadQueueProps> = ({
           <button
             type="button"
             onClick={onClearCompleted}
-            className="text-[11px] font-medium text-slate-500 hover:text-slate-700 cursor-pointer"
+            className="text-[11px] font-medium text-purple-600 hover:text-purple-800 cursor-pointer transition-colors"
           >
             Clear finished
           </button>
@@ -112,11 +112,11 @@ export const ChatUploadQueue: React.FC<ChatUploadQueueProps> = ({
           return (
             <div
               key={item.id}
-              className="flex items-center justify-between gap-2 p-2 rounded-lg bg-slate-50/80 border border-slate-200/70 text-xs"
+              className="flex items-center justify-between gap-2 p-2 rounded-lg bg-[#faf8ff] border border-[#f1edfa] text-xs"
             >
               {/* File Info */}
               <div className="flex items-center gap-2 min-w-0 flex-1">
-                <FileText className="w-4 h-4 text-slate-500 shrink-0" />
+                <FileText className="w-4 h-4 text-purple-500 shrink-0" />
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold text-slate-800 truncate" title={item.file.name}>
                     {item.file.name}
@@ -131,7 +131,7 @@ export const ChatUploadQueue: React.FC<ChatUploadQueueProps> = ({
               <div className="flex items-center gap-2 shrink-0">
                 {questionWaitCounts && questionWaitCounts[item.id] > 0 && (
                   <span
-                    className="text-[10px] text-indigo-700 bg-indigo-50 border border-indigo-200/80 rounded-md px-1.5 py-0.5 font-medium shrink-0"
+                    className="text-[10px] text-purple-700 bg-[#f3effe] border border-purple-200/80 rounded-md px-1.5 py-0.5 font-medium shrink-0"
                     title={`${questionWaitCounts[item.id]} question${questionWaitCounts[item.id] > 1 ? 's' : ''} waiting for this document`}
                   >
                     {questionWaitCounts[item.id]} waiting
@@ -145,25 +145,25 @@ export const ChatUploadQueue: React.FC<ChatUploadQueueProps> = ({
                 )}
 
                 {item.stage === 'uploading' && (
-                  <Badge variant="indigo" size="sm" icon={<Spinner size="sm" className="text-indigo-600" />}>
+                  <Badge variant="purple" size="sm" icon={<Spinner size="sm" className="text-purple-600" />}>
                     Uploading...
                   </Badge>
                 )}
 
                 {item.stage === 'processing' && (
-                  <Badge variant="indigo" size="sm" icon={<Spinner size="sm" className="text-indigo-600" />}>
+                  <Badge variant="purple" size="sm" icon={<Spinner size="sm" className="text-purple-600" />}>
                     Extracting text...
                   </Badge>
                 )}
 
                 {item.stage === 'indexing' && (
-                  <Badge variant="indigo" size="sm" icon={<Spinner size="sm" className="text-indigo-600" />}>
+                  <Badge variant="purple" size="sm" icon={<Spinner size="sm" className="text-purple-600" />}>
                     Indexing ChromaDB...
                   </Badge>
                 )}
 
                 {item.stage === 'attaching' && (
-                  <Badge variant="indigo" size="sm" icon={<Spinner size="sm" className="text-indigo-600" />}>
+                  <Badge variant="purple" size="sm" icon={<Spinner size="sm" className="text-purple-600" />}>
                     Attaching...
                   </Badge>
                 )}

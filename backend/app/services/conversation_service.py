@@ -4,13 +4,14 @@ Implements business logic for managing interactive study sessions, message histo
 citations, and many-to-many reusable document associations in PostgreSQL.
 """
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import logging
 import re
 from typing import Any, List, Optional, Tuple
 import uuid
 from sqlalchemy import distinct, func, select
 from sqlalchemy.orm import Session, joinedload, selectinload
+from app.core.config import settings
 from app.models.citation import CitationModel
 from app.models.conversation import ConversationModel
 from app.models.conversation_document import ConversationDocumentModel
@@ -21,6 +22,7 @@ from app.schemas.conversation import (
     ConversationCreate,
     ConversationDetail,
     ConversationSummary,
+    ConversationTurn,
     ConversationUpdate,
 )
 
@@ -517,6 +519,62 @@ class ConversationService:
         )
         return messages, total
 
+    def get_recent_conversation_history(
+        self,
+        db: Session,
+        conversation_id: str,
+        limit: Optional[int] = None,
+    ) -> List[ConversationTurn]:
+        """Retrieve the most recent message turns for a conversation in chronological order.
+
+        Uses the composite index `ix_messages_conversation_created` to perform an efficient
+        backward scan (ORDER BY created_at DESC, id DESC LIMIT N), avoiding N+1 citation loads
+        and table scans. The retrieved records are then reversed to restore chronological
+        order (oldest to newest) for downstream conversational RAG context.
+
+        Args:
+            db: Active SQLAlchemy database session.
+            conversation_id: Unique conversation identifier.
+            limit: Maximum number of recent messages to return (defaults to CONVERSATION_HISTORY_LIMIT).
+
+        Returns:
+            List[ConversationTurn]: Chronologically ordered message turns.
+
+        Raises:
+            ConversationNotFoundError: If conversation does not exist.
+            InvalidConversationDataError: If limit fails validation.
+        """
+        conversation = db.get(ConversationModel, conversation_id)
+        if conversation is None:
+            raise ConversationNotFoundError(
+                f"Conversation '{conversation_id}' not found."
+            )
+
+        target_limit = limit if limit is not None else settings.CONVERSATION_HISTORY_LIMIT
+
+        if isinstance(target_limit, bool) or not isinstance(target_limit, int) or target_limit < 1:
+            raise InvalidConversationDataError(
+                f"Invalid history limit '{target_limit}'. Limit must be an integer >= 1."
+            )
+
+        stmt = (
+            select(MessageModel)
+            .where(MessageModel.conversation_id == conversation_id)
+            .order_by(MessageModel.created_at.desc(), MessageModel.id.desc())
+            .limit(target_limit)
+        )
+        recent_desc = list(db.scalars(stmt).all())
+        chronological_msgs = recent_desc[::-1]
+
+        return [
+            ConversationTurn(
+                role=msg.role,
+                content=msg.content,
+                created_at=msg.created_at,
+            )
+            for msg in chronological_msgs
+        ]
+
     def create_message(
         self,
         db: Session,
@@ -752,6 +810,22 @@ class ConversationService:
                     f"Document '{cleaned_doc_id}' was detached during answer generation."
                 )
 
+        # Monotonic timestamp generation for conversation turn messages
+        last_created_at = db.scalar(
+            select(func.max(MessageModel.created_at)).where(
+                MessageModel.conversation_id == conversation_id
+            )
+        )
+        now = datetime.now(timezone.utc)
+        if last_created_at is not None:
+            if last_created_at.tzinfo is None:
+                last_created_at = last_created_at.replace(tzinfo=timezone.utc)
+            if now <= last_created_at:
+                now = last_created_at + timedelta(milliseconds=10)
+
+        user_created_at = now
+        assistant_created_at = user_created_at + timedelta(milliseconds=1)
+
         # 4. Construct user message turn
         user_message = MessageModel(
             id=uuid.uuid4().hex,
@@ -760,6 +834,7 @@ class ConversationService:
             content=user_question.strip(),
             insufficient_evidence=False,
             retrieved_chunks_count=0,
+            created_at=user_created_at,
         )
 
         # 5. Construct assistant message turn
@@ -770,6 +845,7 @@ class ConversationService:
             content=assistant_answer.strip(),
             insufficient_evidence=bool(insufficient_evidence),
             retrieved_chunks_count=retrieved_chunks_count,
+            created_at=assistant_created_at,
         )
 
         # 6. Construct citation records

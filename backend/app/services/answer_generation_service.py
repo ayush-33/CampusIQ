@@ -7,7 +7,7 @@ academic provenance.
 
 import logging
 import time
-from typing import Any, Optional
+from typing import Any, List, Optional
 import httpx
 from google import genai
 from google.genai import errors, types
@@ -19,6 +19,11 @@ from app.rag.prompts import (
     build_grounded_prompt,
 )
 from app.schemas.answer import AskRequest, AskResponse
+from app.schemas.conversation import ConversationTurn
+from app.services.query_rewriter_service import (
+    QueryRewriterService,
+    get_query_rewriter_service,
+)
 from app.services.retrieval_service import (
     RetrievalService,
     get_retrieval_service,
@@ -75,6 +80,7 @@ class AnswerGenerationService:
         retrieval_service: Optional[RetrievalService] = None,
         gemini_client: Optional[Any] = None,
         app_settings: Optional[Settings] = None,
+        query_rewriter_service: Optional[QueryRewriterService] = None,
     ) -> None:
         """Initialize service dependencies.
 
@@ -82,10 +88,20 @@ class AnswerGenerationService:
             retrieval_service: Semantic retrieval service instance (or default provider).
             gemini_client: Optional pre-configured or mock Gemini client.
             app_settings: Application settings instance (or default global settings).
+            query_rewriter_service: Contextual query rewriter service instance (or default provider).
         """
         self.retrieval_service = retrieval_service or get_retrieval_service()
         self._gemini_client = gemini_client
         self.settings = app_settings or settings
+        if query_rewriter_service is not None:
+            self.query_rewriter_service = query_rewriter_service
+        elif gemini_client is not None or app_settings is not None:
+            self.query_rewriter_service = QueryRewriterService(
+                gemini_client=gemini_client,
+                app_settings=self.settings,
+            )
+        else:
+            self.query_rewriter_service = get_query_rewriter_service()
 
     @staticmethod
     def get_retry_options() -> types.HttpRetryOptions:
@@ -126,7 +142,11 @@ class AnswerGenerationService:
         )
         return self._gemini_client
 
-    def generate_answer(self, request: AskRequest) -> AskResponse:
+    def generate_answer(
+        self,
+        request: AskRequest,
+        conversation_history: Optional[List[ConversationTurn]] = None,
+    ) -> AskResponse:
         """Generate a grounded academic answer for a student's question.
 
         Workflow:
@@ -142,6 +162,8 @@ class AnswerGenerationService:
 
         Args:
             request: Validated AskRequest containing question, top_k, and optional document_id.
+            conversation_history: Optional chronological list of prior conversation turns
+                (ingested for Phase 4.2 query reformulation and Phase 4.3 conversational prompting).
 
         Returns:
             AskResponse containing answer text, validated citations, and evidence status.
@@ -156,6 +178,12 @@ class AnswerGenerationService:
             RetrievalError: If vector search or embedding generation fails.
         """
         answer_mode = request.answer_mode or "document_plus_explanation"
+        history_turns = conversation_history or []
+        if history_turns:
+            logger.debug(
+                "Ingested %d conversation turns for question answering context.",
+                len(history_turns),
+            )
 
         # 1. Retrieve relevant evidence chunks using the established retrieval service
         evidence_chunks = []
@@ -164,15 +192,23 @@ class AnswerGenerationService:
         # In general_tutor mode without specified documents, skip retrieval and use general model knowledge
         has_doc_targets = bool(request.document_ids or request.document_id)
         if answer_mode != "general_tutor" or has_doc_targets:
+            # Contextual Query Rewriting (Phase 4.2):
+            # Transform context-dependent follow-up questions into standalone retrieval queries
+            # using recent conversation history prior to vector similarity search.
+            search_query = self.query_rewriter_service.rewrite_query(
+                question=request.question,
+                conversation_history=history_turns,
+            )
+
             if request.document_ids and len(request.document_ids) > 1:
                 search_response = self.retrieval_service.search(
-                    query=request.question,
+                    query=search_query,
                     top_k=request.top_k,
                     document_ids=request.document_ids,
                 )
             else:
                 search_response = self.retrieval_service.search(
-                    query=request.question,
+                    query=search_query,
                     top_k=request.top_k,
                     document_id=request.document_id,
                 )
@@ -192,11 +228,12 @@ class AnswerGenerationService:
                 answer_mode=answer_mode,
             )
 
-        # 3. Build grounded prompt bundle and evidence mapping for selected mode
+        # 3. Build grounded prompt bundle and evidence mapping for selected mode (Phase 4.3 conversational prompt)
         prompt_bundle = build_grounded_prompt(
             question=request.question,
             evidence_chunks=evidence_chunks,
             answer_mode=answer_mode,
+            conversation_history=history_turns,
         )
 
         # 4. Check configuration and initialize Gemini client

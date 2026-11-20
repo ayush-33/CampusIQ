@@ -24,6 +24,7 @@ from app.schemas.conversation import (
     ConversationCreate,
     ConversationDetail,
     ConversationSummary,
+    ConversationTurn,
     ConversationUpdate,
     MessageResponse,
 )
@@ -827,5 +828,217 @@ def test_persist_conversation_turn_does_not_overwrite_on_subsequent_turns(
     db_session.refresh(conv)
     # Title must remain "Dynamic programming"
     assert conv.title == "Dynamic programming"
+
+
+# ---------------------------------------------------------------------------
+# Phase 4.1: Conversation History Retrieval Tests
+# ---------------------------------------------------------------------------
+
+
+def test_get_recent_conversation_history_empty_conversation(
+    service: ConversationService,
+    db_session: Session,
+):
+    """Empty conversation returns an empty list."""
+    conv = service.create_conversation(db_session)
+    history = service.get_recent_conversation_history(db_session, conv.id)
+    assert history == []
+    assert isinstance(history, list)
+
+
+def test_get_recent_conversation_history_fewer_than_limit(
+    service: ConversationService,
+    db_session: Session,
+):
+    """Conversations with fewer messages than limit return all messages in chronological order."""
+    conv = service.create_conversation(db_session)
+
+    # Add 1 turn (2 messages)
+    service.persist_conversation_turn(
+        db=db_session,
+        conversation_id=conv.id,
+        user_question="What is an operating system?",
+        assistant_answer="An OS manages hardware and software resources.",
+        citations=[],
+    )
+
+    history = service.get_recent_conversation_history(db_session, conv.id, limit=6)
+    assert len(history) == 2
+    assert all(isinstance(turn, ConversationTurn) for turn in history)
+
+    # Verify chronological order: user first, assistant second
+    assert history[0].role == "user"
+    assert history[0].content == "What is an operating system?"
+    assert history[1].role == "assistant"
+    assert history[1].content == "An OS manages hardware and software resources."
+
+
+def test_get_recent_conversation_history_more_than_limit(
+    service: ConversationService,
+    db_session: Session,
+):
+    """Conversations with more messages than limit return strictly the latest N messages chronologically."""
+    conv = service.create_conversation(db_session)
+
+    # Persist 5 turns = 10 messages
+    for i in range(1, 6):
+        service.persist_conversation_turn(
+            db=db_session,
+            conversation_id=conv.id,
+            user_question=f"Question {i}",
+            assistant_answer=f"Answer {i}",
+            citations=[],
+        )
+
+    # Query with default limit of 6 (should get turns 3, 4, 5)
+    history = service.get_recent_conversation_history(db_session, conv.id, limit=6)
+    assert len(history) == 6
+
+    expected_contents = [
+        "Question 3", "Answer 3",
+        "Question 4", "Answer 4",
+        "Question 5", "Answer 5",
+    ]
+    actual_contents = [turn.content for turn in history]
+    assert actual_contents == expected_contents
+
+    # Verify roles alternate user/assistant
+    expected_roles = ["user", "assistant", "user", "assistant", "user", "assistant"]
+    assert [turn.role for turn in history] == expected_roles
+
+
+def test_get_recent_conversation_history_deterministic_ordering_same_timestamp(
+    service: ConversationService,
+    db_session: Session,
+):
+    """Deterministic ordering when messages have identical timestamps using id tie-breaker."""
+    conv = service.create_conversation(db_session)
+    fixed_time = datetime(2026, 11, 1, 12, 0, 0, tzinfo=timezone.utc)
+
+    # Insert messages manually with identical timestamps and deterministic IDs
+    m1 = MessageModel(
+        id="msg_01",
+        conversation_id=conv.id,
+        role="user",
+        content="First message",
+        created_at=fixed_time,
+    )
+    m2 = MessageModel(
+        id="msg_02",
+        conversation_id=conv.id,
+        role="assistant",
+        content="Second message",
+        created_at=fixed_time,
+    )
+    m3 = MessageModel(
+        id="msg_03",
+        conversation_id=conv.id,
+        role="user",
+        content="Third message",
+        created_at=fixed_time,
+    )
+    m4 = MessageModel(
+        id="msg_04",
+        conversation_id=conv.id,
+        role="assistant",
+        content="Fourth message",
+        created_at=fixed_time,
+    )
+    db_session.add_all([m1, m2, m3, m4])
+    db_session.commit()
+
+    # Query with limit=2 (should get m3, m4 in chronological order)
+    history = service.get_recent_conversation_history(db_session, conv.id, limit=2)
+    assert len(history) == 2
+    assert history[0].content == "Third message"
+    assert history[1].content == "Fourth message"
+
+
+def test_get_recent_conversation_history_strict_isolation_across_conversations(
+    service: ConversationService,
+    db_session: Session,
+):
+    """Messages from conversation B are never returned when retrieving history for conversation A."""
+    conv_a = service.create_conversation(db_session)
+    conv_b = service.create_conversation(db_session)
+
+    service.persist_conversation_turn(
+        db=db_session,
+        conversation_id=conv_a.id,
+        user_question="Question for Conv A",
+        assistant_answer="Answer for Conv A",
+        citations=[],
+    )
+    service.persist_conversation_turn(
+        db=db_session,
+        conversation_id=conv_b.id,
+        user_question="Question for Conv B",
+        assistant_answer="Answer for Conv B",
+        citations=[],
+    )
+
+    history_a = service.get_recent_conversation_history(db_session, conv_a.id)
+    assert len(history_a) == 2
+    assert history_a[0].content == "Question for Conv A"
+    assert history_a[1].content == "Answer for Conv A"
+
+    history_b = service.get_recent_conversation_history(db_session, conv_b.id)
+    assert len(history_b) == 2
+    assert history_b[0].content == "Question for Conv B"
+    assert history_b[1].content == "Answer for Conv B"
+
+
+def test_get_recent_conversation_history_nonexistent_conversation_raises_404(
+    service: ConversationService,
+    db_session: Session,
+):
+    """Nonexistent conversation ID raises ConversationNotFoundError."""
+    nonexistent_id = uuid.uuid4().hex
+    with pytest.raises(ConversationNotFoundError) as exc_info:
+        service.get_recent_conversation_history(db_session, nonexistent_id)
+    assert nonexistent_id in str(exc_info.value)
+
+
+def test_get_recent_conversation_history_custom_limit(
+    service: ConversationService,
+    db_session: Session,
+):
+    """Custom limit (e.g., limit=2) works as expected."""
+    conv = service.create_conversation(db_session)
+
+    for i in range(1, 4):
+        service.persist_conversation_turn(
+            db=db_session,
+            conversation_id=conv.id,
+            user_question=f"Q{i}",
+            assistant_answer=f"A{i}",
+            citations=[],
+        )
+
+    history = service.get_recent_conversation_history(db_session, conv.id, limit=2)
+    assert len(history) == 2
+    assert history[0].content == "Q3"
+    assert history[1].content == "A3"
+
+
+def test_get_recent_conversation_history_invalid_limit_raises_error(
+    service: ConversationService,
+    db_session: Session,
+):
+    """Limits <= 0 or invalid types raise InvalidConversationDataError."""
+    conv = service.create_conversation(db_session)
+
+    with pytest.raises(InvalidConversationDataError):
+        service.get_recent_conversation_history(db_session, conv.id, limit=0)
+
+    with pytest.raises(InvalidConversationDataError):
+        service.get_recent_conversation_history(db_session, conv.id, limit=-5)
+
+    with pytest.raises(InvalidConversationDataError):
+        service.get_recent_conversation_history(db_session, conv.id, limit=True)
+
+    with pytest.raises(InvalidConversationDataError):
+        service.get_recent_conversation_history(db_session, conv.id, limit="three")
+
 
 

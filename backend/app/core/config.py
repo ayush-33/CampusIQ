@@ -97,6 +97,34 @@ class Settings:
             raw_max_tokens = 1024
         self.GEMINI_MAX_OUTPUT_TOKENS: int = max(128, min(8192, raw_max_tokens))
 
+        # Conversational RAG History Settings (Phase 4)
+        try:
+            raw_history_limit = int(os.getenv("CONVERSATION_HISTORY_LIMIT", "6"))
+        except (ValueError, TypeError):
+            raw_history_limit = 6
+        self.CONVERSATION_HISTORY_LIMIT: int = max(1, min(20, raw_history_limit))
+
+        # Contextual Query Rewriter Settings (Phase 4.2)
+        try:
+            raw_rewriter_timeout = float(
+                os.getenv("QUERY_REWRITER_TIMEOUT_SECONDS", "15.0")
+            )
+        except (ValueError, TypeError):
+            raw_rewriter_timeout = 15.0
+        self.QUERY_REWRITER_TIMEOUT_SECONDS: float = max(
+            10.0, min(30.0, raw_rewriter_timeout)
+        )
+
+        try:
+            raw_rewriter_max_tokens = int(
+                os.getenv("QUERY_REWRITER_MAX_OUTPUT_TOKENS", "100")
+            )
+        except (ValueError, TypeError):
+            raw_rewriter_max_tokens = 100
+        self.QUERY_REWRITER_MAX_OUTPUT_TOKENS: int = max(
+            30, min(256, raw_rewriter_max_tokens)
+        )
+
         # PostgreSQL Relational Database Settings (Phase 2)
         self.DATABASE_URL: str = os.getenv("DATABASE_URL", "").strip()
         try:

@@ -36,7 +36,6 @@ export const ConversationSidebar: React.FC<ConversationSidebarProps> = ({
     loadMoreConversations,
     activeConversationId,
     setActiveConversationId,
-    createConversation,
     renameConversation,
     deleteConversation,
   } = useConversation()
@@ -48,7 +47,6 @@ export const ConversationSidebar: React.FC<ConversationSidebarProps> = ({
   const [isRenaming, setIsRenaming] = useState(false)
   const [convToDelete, setConvToDelete] = useState<ConversationSummary | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
-  const [isCreating, setIsCreating] = useState(false)
 
   // Filter conversations by search term
   const filteredConversations = useMemo(() => {
@@ -87,15 +85,10 @@ export const ConversationSidebar: React.FC<ConversationSidebarProps> = ({
     setEditingId(null)
   }
 
-  // Handle New Session
+  // Handle New Session: Open fresh workspace, clear active selection without premature DB creation
   const handleNewSession = async () => {
-    setIsCreating(true)
-    try {
-      await createConversation()
-      if (onSelectConversation) onSelectConversation()
-    } finally {
-      setIsCreating(false)
-    }
+    await setActiveConversationId(null)
+    if (onSelectConversation) onSelectConversation()
   }
 
   // Confirm delete
@@ -114,15 +107,15 @@ export const ConversationSidebar: React.FC<ConversationSidebarProps> = ({
     <aside
       aria-label="Study Sessions Sidebar"
       className={cn(
-        'flex flex-col h-full min-h-0 bg-white border border-slate-200/90 rounded-2xl shadow-2xs overflow-hidden',
+        'flex flex-col h-full min-h-0 bg-[var(--sidebar,#f8f6fc)] overflow-hidden select-none',
         className
       )}
     >
       {/* Header & New Session Button */}
-      <div className="p-3.5 sm:p-4 border-b border-slate-100 flex flex-col gap-2.5 shrink-0">
+      <div className="p-3.5 sm:p-4 border-b border-[#f1edfa] flex flex-col gap-2.5 shrink-0">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <div className="p-1.5 rounded-lg bg-indigo-50 text-indigo-600">
+            <div className="p-1.5 rounded-lg bg-[#f3effe] text-purple-600">
               <Sparkles className="w-4 h-4" />
             </div>
             <h2 className="text-sm font-bold text-slate-900 tracking-tight">Study Sessions</h2>
@@ -137,7 +130,6 @@ export const ConversationSidebar: React.FC<ConversationSidebarProps> = ({
           variant="primary"
           size="sm"
           onClick={handleNewSession}
-          isLoading={isCreating}
           leftIcon={<Plus className="w-3.5 h-3.5" />}
           className="w-full justify-center shadow-xs"
         >
@@ -155,7 +147,7 @@ export const ConversationSidebar: React.FC<ConversationSidebarProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search sessions..."
-              className="w-full bg-slate-50 border border-slate-200 text-xs rounded-lg pl-8 pr-2.5 py-1.5 text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
+              className="w-full bg-white border border-[#e2d9f3] text-xs rounded-xl pl-8 pr-2.5 py-1.5 text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-purple-500 focus:border-purple-500 transition-colors"
             />
             {searchQuery && (
               <button
@@ -175,7 +167,7 @@ export const ConversationSidebar: React.FC<ConversationSidebarProps> = ({
       <div className="flex-1 min-h-0 overflow-y-auto p-2 sm:p-2.5 space-y-1">
         {isLoadingConversations && conversations.length === 0 ? (
           <div className="py-8 flex flex-col items-center justify-center text-center space-y-2">
-            <Spinner size="md" className="text-indigo-600" />
+            <Spinner size="md" className="text-purple-600" />
             <p className="text-xs text-slate-500">Loading sessions...</p>
           </div>
         ) : conversationsError ? (
@@ -185,7 +177,7 @@ export const ConversationSidebar: React.FC<ConversationSidebarProps> = ({
           </div>
         ) : filteredConversations.length === 0 ? (
           <div className="py-8 text-center px-4">
-            <MessageSquare className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+            <MessageSquare className="w-8 h-8 text-purple-300 mx-auto mb-2" />
             <p className="text-xs font-semibold text-slate-700">No sessions found</p>
             <p className="text-[11px] text-slate-400 mt-0.5">
               {searchQuery
@@ -220,8 +212,8 @@ export const ConversationSidebar: React.FC<ConversationSidebarProps> = ({
                 className={cn(
                   'group relative w-full text-left p-2.5 rounded-xl text-xs transition-all cursor-pointer border select-none',
                   isActive
-                    ? 'bg-indigo-50/80 border-indigo-200/80 shadow-2xs text-slate-900 font-medium'
-                    : 'bg-white hover:bg-slate-50/90 border-transparent text-slate-700 hover:border-slate-200/60'
+                    ? 'bg-[#f3effe] border-l-2 border-purple-600 shadow-2xs text-purple-950 font-medium'
+                    : 'bg-transparent hover:bg-[#ede8fc]/60 border-l-2 border-transparent text-slate-700'
                 )}
               >
                 {/* Editing Inline Form */}
@@ -238,7 +230,7 @@ export const ConversationSidebar: React.FC<ConversationSidebarProps> = ({
                       disabled={isRenaming}
                       maxLength={255}
                       autoFocus
-                      className="flex-1 bg-white border border-indigo-400 rounded-lg px-2 py-1 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                      className="flex-1 bg-white border border-purple-400 rounded-lg px-2 py-1 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-purple-500"
                     />
                     <button
                       type="submit"
@@ -262,16 +254,19 @@ export const ConversationSidebar: React.FC<ConversationSidebarProps> = ({
                   <>
                     {/* Session Title & Action Icons */}
                     <div className="flex items-center justify-between gap-1.5">
-                      <span className="font-semibold truncate text-slate-800 text-xs flex-1">
+                      <span className={cn(
+                        'font-semibold truncate text-xs flex-1',
+                        isActive ? 'text-purple-950' : 'text-slate-800'
+                      )}>
                         {conv.title}
                       </span>
 
-                      {/* Hover Action Buttons */}
-                      <div className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 flex items-center gap-0.5 shrink-0 transition-opacity">
+                      {/* Action Buttons */}
+                      <div className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 flex items-center gap-0.5 shrink-0 transition-opacity">
                         <button
                           type="button"
                           onClick={(e) => handleStartRename(conv, e)}
-                          className="p-1 rounded text-slate-400 hover:text-indigo-600 hover:bg-slate-100 cursor-pointer transition-colors"
+                          className="p-1 rounded text-slate-400 hover:text-purple-600 hover:bg-purple-100/60 cursor-pointer transition-colors"
                           aria-label={`Rename ${conv.title}`}
                         >
                           <Edit2 className="w-3 h-3" />

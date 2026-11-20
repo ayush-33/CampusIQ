@@ -11,11 +11,17 @@ import pytest
 from pydantic import ValidationError
 
 from app.schemas.answer import AskRequest, AskResponse, CitationItem
+from app.schemas.conversation import ConversationTurn
 from app.schemas.retrieval import SearchResultItem
 from app.rag.prompts import (
     SYSTEM_INSTRUCTION,
     INSUFFICIENT_EVIDENCE_PHRASE,
+    REWRITE_QUERY_SYSTEM_INSTRUCTION,
+    CONVERSATIONAL_GROUNDING_INSTRUCTION,
+    CONVERSATIONAL_TUTOR_NO_EVIDENCE_INSTRUCTION,
     build_grounded_prompt,
+    build_query_rewriter_prompt,
+    format_conversation_history_block,
     format_evidence_block,
 )
 from app.rag.citations import (
@@ -654,4 +660,358 @@ def test_build_grounded_prompt_general_tutor_mode_with_evidence():
     assert "S1" in bundle.evidence_map
     assert "[S1] Document: Operating_Systems.pdf" in bundle.user_prompt
     assert "expert academic tutor" in bundle.system_instruction.lower()
+
+
+# ---------------------------------------------------------------------------
+# Phase 4.2: Query Rewriter Prompt Tests
+# ---------------------------------------------------------------------------
+
+
+def test_rewrite_query_system_instruction_directives():
+    """Verify REWRITE_QUERY_SYSTEM_INSTRUCTION contains all required operational rules."""
+    si = REWRITE_QUERY_SYSTEM_INSTRUCTION
+    assert isinstance(si, str)
+    assert len(si) > 100
+
+    lower_si = si.lower()
+    # 1. Resolves pronouns/references
+    assert "it" in lower_si and "that" in lower_si
+    assert "its advantages" in lower_si or "pronouns" in lower_si
+    # 2. Preserves user original intent
+    assert "intent" in lower_si
+    # 3. Preserves self-contained questions
+    assert "self-contained" in lower_si
+    # 4. Search suitability
+    assert "retrieval query" in lower_si or "search query" in lower_si
+    # 5. Never answers
+    assert "not attempt to answer" in lower_si or "never answer" in lower_si
+    # 6. Never introduces unsupported facts
+    assert "never introduce facts" in lower_si or "not supported" in lower_si
+    # 7. Strict format: only rewritten query without quotes/markdown
+    assert "only" in lower_si and ("quotes" in lower_si or "markdown" in lower_si)
+
+
+def test_build_query_rewriter_prompt_roles_and_chronology():
+    """Verify user/assistant role labeling and strict chronological ordering."""
+    history = [
+        ConversationTurn(role="user", content="What is CPU scheduling?"),
+        ConversationTurn(role="assistant", content="CPU scheduling allocates execution time."),
+        ConversationTurn(role="user", content="What is preemptive scheduling?"),
+        ConversationTurn(role="assistant", content="Preemptive scheduling interrupts running tasks."),
+    ]
+    prompt = build_query_rewriter_prompt("Can you give me an example of that?", history)
+
+    # Role labeling
+    assert "User: What is CPU scheduling?" in prompt
+    assert "Assistant: CPU scheduling allocates execution time." in prompt
+    assert "User: What is preemptive scheduling?" in prompt
+    assert "Assistant: Preemptive scheduling interrupts running tasks." in prompt
+
+    # Chronological ordering checks
+    idx_u1 = prompt.find("User: What is CPU scheduling?")
+    idx_a1 = prompt.find("Assistant: CPU scheduling allocates execution time.")
+    idx_u2 = prompt.find("User: What is preemptive scheduling?")
+    idx_a2 = prompt.find("Assistant: Preemptive scheduling interrupts running tasks.")
+    idx_q = prompt.find("Can you give me an example of that?")
+
+    assert idx_u1 < idx_a1 < idx_u2 < idx_a2 < idx_q
+
+
+def test_build_query_rewriter_prompt_empty_history():
+    """Verify empty history list or None safely produces empty-history indicator."""
+    prompt_none = build_query_rewriter_prompt("What is Dijkstra's algorithm?", None)
+    assert "[No prior conversation history]" in prompt_none
+    assert "What is Dijkstra's algorithm?" in prompt_none
+
+    prompt_empty = build_query_rewriter_prompt("What is Dijkstra's algorithm?", [])
+    assert "[No prior conversation history]" in prompt_empty
+    assert "What is Dijkstra's algorithm?" in prompt_empty
+
+
+def test_build_query_rewriter_prompt_question_inclusion_and_formatting():
+    """Verify current question is cleanly delimited and trimmed."""
+    prompt = build_query_rewriter_prompt(
+        "   Explain its time complexity.   ",
+        [ConversationTurn(role="user", content="What is quicksort?")],
+    )
+    assert "=== CURRENT QUESTION ===" in prompt
+    assert "Explain its time complexity." in prompt
+    assert "   Explain its time complexity.   " not in prompt
+    assert "=== END OF QUESTION ===" in prompt
+    assert "=== CONVERSATION HISTORY ===" in prompt
+    assert "=== END OF HISTORY ===" in prompt
+
+
+def test_format_conversation_history_block_truncates_long_messages():
+    """Verify that very long turns are truncated to safe bounds with ellipsis."""
+    long_content = "Word " * 200  # 1000 characters
+    history = [
+        ConversationTurn(role="user", content="Brief query"),
+        ConversationTurn(role="assistant", content=long_content),
+    ]
+    formatted = format_conversation_history_block(history, max_message_chars=150)
+    lines = formatted.split("\n")
+    assert len(lines) == 2
+    assert lines[0] == "User: Brief query"
+    assert lines[1].startswith("Assistant: Word ")
+    assert lines[1].endswith("...")
+    # Truncated length (including 'Assistant: ') should be within safe range
+    assert len(lines[1]) <= 150 + len("Assistant: ") + 3
+
+
+# ---------------------------------------------------------------------------
+# Phase 4.3: Conversational Grounded Prompt Builder Tests
+# ---------------------------------------------------------------------------
+
+
+def test_build_grounded_prompt_empty_history_preserves_unchanged_prompt():
+    """Verify empty/None history produces exact byte-for-byte unchanged prompt across all modes."""
+    chunk = _create_mock_chunk(chunk_id="c1", text="Memory paging divides RAM into fixed frames.")
+
+    for mode in ["strict_document", "document_plus_explanation", "general_tutor"]:
+        base_bundle = build_grounded_prompt("What is paging?", [chunk], answer_mode=mode)
+        none_bundle = build_grounded_prompt(
+            "What is paging?", [chunk], answer_mode=mode, conversation_history=None
+        )
+        empty_bundle = build_grounded_prompt(
+            "What is paging?", [chunk], answer_mode=mode, conversation_history=[]
+        )
+        tuple_empty_bundle = build_grounded_prompt(
+            "What is paging?", [chunk], answer_mode=mode, conversation_history=()
+        )
+
+        # Byte-for-byte identical prompts
+        assert none_bundle.user_prompt == base_bundle.user_prompt
+        assert empty_bundle.user_prompt == base_bundle.user_prompt
+        assert tuple_empty_bundle.user_prompt == base_bundle.user_prompt
+        assert none_bundle.system_instruction == base_bundle.system_instruction
+        assert empty_bundle.system_instruction == base_bundle.system_instruction
+
+        # Dialogue section and conversational instructions absent
+        assert "=== CONVERSATION DIALOGUE CONTEXT ===" not in base_bundle.user_prompt
+        assert "Conversational Grounding Rules:" not in base_bundle.user_prompt
+
+    # Also test general_tutor without evidence
+    base_tutor = build_grounded_prompt("What is paging?", [], answer_mode="general_tutor")
+    none_tutor = build_grounded_prompt("What is paging?", [], answer_mode="general_tutor", conversation_history=None)
+    empty_tutor = build_grounded_prompt("What is paging?", [], answer_mode="general_tutor", conversation_history=[])
+    assert none_tutor.user_prompt == base_tutor.user_prompt
+    assert empty_tutor.user_prompt == base_tutor.user_prompt
+    assert "=== CONVERSATION DIALOGUE CONTEXT ===" not in base_tutor.user_prompt
+
+
+def test_build_grounded_prompt_history_chronological_order():
+    """Verify that conversation history appears in strict chronological order."""
+    chunk = _create_mock_chunk(chunk_id="c1", text="Virtual memory provides memory isolation.")
+    history = [
+        ConversationTurn(role="user", content="Turn 1: What is virtual memory?"),
+        ConversationTurn(role="assistant", content="Turn 2: Virtual memory abstracts physical RAM."),
+        ConversationTurn(role="user", content="Turn 3: What is thrashing?"),
+        ConversationTurn(role="assistant", content="Turn 4: Thrashing is excessive paging activity."),
+    ]
+    bundle = build_grounded_prompt(
+        "Turn 5: How does the OS resolve it?",
+        [chunk],
+        conversation_history=history,
+    )
+
+    prompt = bundle.user_prompt
+    # All turns present
+    assert "User: Turn 1: What is virtual memory?" in prompt
+    assert "Assistant: Turn 2: Virtual memory abstracts physical RAM." in prompt
+    assert "User: Turn 3: What is thrashing?" in prompt
+    assert "Assistant: Turn 4: Thrashing is excessive paging activity." in prompt
+    assert "Turn 5: How does the OS resolve it?" in prompt
+
+    # Strictly ordered
+    idx1 = prompt.find("Turn 1")
+    idx2 = prompt.find("Turn 2")
+    idx3 = prompt.find("Turn 3")
+    idx4 = prompt.find("Turn 4")
+    idx5 = prompt.find("Turn 5")
+    assert idx1 < idx2 < idx3 < idx4 < idx5
+
+
+def test_build_grounded_prompt_truncates_long_assistant_messages():
+    """Verify long assistant messages are truncated to 350 characters with ellipsis."""
+    chunk = _create_mock_chunk(chunk_id="c1", text="Process scheduling.")
+    long_assistant_text = "Explanation " * 40  # 480 characters
+    history = [
+        ConversationTurn(role="user", content="Explain scheduling queues."),
+        ConversationTurn(role="assistant", content=long_assistant_text),
+    ]
+
+    bundle = build_grounded_prompt(
+        "Which queue comes first?",
+        [chunk],
+        conversation_history=history,
+    )
+
+    prompt = bundle.user_prompt
+    expected_truncated = long_assistant_text.strip()[:350].rstrip() + "..."
+    assert f"Assistant: {expected_truncated}" in prompt
+    assert long_assistant_text not in prompt  # Full text is not present
+    # User message was not truncated
+    assert "User: Explain scheduling queues." in prompt
+
+
+def test_build_grounded_prompt_limits_history_to_latest_6_messages():
+    """Verify history is strictly capped at the most recent 6 messages."""
+    chunk = _create_mock_chunk(chunk_id="c1", text="Deadlock prevention algorithms.")
+    history = [
+        ConversationTurn(role="user", content="Turn 1: History message 1"),
+        ConversationTurn(role="assistant", content="Turn 2: History message 2"),
+        ConversationTurn(role="user", content="Turn 3: History message 3"),
+        ConversationTurn(role="assistant", content="Turn 4: History message 4"),
+        ConversationTurn(role="user", content="Turn 5: History message 5"),
+        ConversationTurn(role="assistant", content="Turn 6: History message 6"),
+        ConversationTurn(role="user", content="Turn 7: History message 7"),
+        ConversationTurn(role="assistant", content="Turn 8: History message 8"),
+    ]
+
+    bundle = build_grounded_prompt(
+        "Current question: Can deadlock occur?",
+        [chunk],
+        conversation_history=history,
+    )
+
+    prompt = bundle.user_prompt
+    # Turns 1 and 2 must be excluded (since history has 8 turns and limit is 6)
+    assert "Turn 1: History message 1" not in prompt
+    assert "Turn 2: History message 2" not in prompt
+
+    # Turns 3 through 8 must be present
+    assert "Turn 3: History message 3" in prompt
+    assert "Turn 4: History message 4" in prompt
+    assert "Turn 5: History message 5" in prompt
+    assert "Turn 6: History message 6" in prompt
+    assert "Turn 7: History message 7" in prompt
+    assert "Turn 8: History message 8" in prompt
+
+    # Chronological ordering preserved for included turns
+    idx3 = prompt.find("Turn 3")
+    idx4 = prompt.find("Turn 4")
+    idx5 = prompt.find("Turn 5")
+    idx6 = prompt.find("Turn 6")
+    idx7 = prompt.find("Turn 7")
+    idx8 = prompt.find("Turn 8")
+    idx_q = prompt.find("Current question: Can deadlock occur?")
+    assert idx3 < idx4 < idx5 < idx6 < idx7 < idx8 < idx_q
+
+
+def test_build_grounded_prompt_current_question_separate_from_history():
+    """Verify current question is in its own separate section and excluded from history block."""
+    chunk = _create_mock_chunk(chunk_id="c1", text="Semaphores.")
+    history = [
+        ConversationTurn(role="user", content="What is a mutex?"),
+        ConversationTurn(role="assistant", content="A mutex provides mutual exclusion."),
+    ]
+    target_question = "What is a counting semaphore?"
+
+    bundle = build_grounded_prompt(
+        target_question,
+        [chunk],
+        conversation_history=history,
+    )
+
+    prompt = bundle.user_prompt
+    # Extract dialogue context block
+    start_diag = prompt.find("=== CONVERSATION DIALOGUE CONTEXT ===")
+    end_diag = prompt.find("=== END OF CONVERSATION DIALOGUE CONTEXT ===")
+    assert start_diag != -1 and end_diag != -1
+    dialogue_block = prompt[start_diag:end_diag]
+
+    # Current question must NOT be inside dialogue context
+    assert target_question not in dialogue_block
+
+    # Current question must be strictly within USER QUESTION section
+    start_q = prompt.find("=== USER QUESTION ===")
+    end_q = prompt.find("=== END OF QUESTION ===")
+    assert start_q != -1 and end_q != -1
+    assert end_diag < start_q  # Dialogue context appears before user question
+
+    question_block = prompt[start_q:end_q]
+    assert target_question in question_block
+
+
+def test_build_grounded_prompt_grounding_and_citation_instructions_present():
+    """Verify all required operational and citation rules are explicitly present."""
+    chunk = _create_mock_chunk(chunk_id="c1", text="Course syllabus.")
+    history = [ConversationTurn(role="user", content="Hello")]
+
+    bundle = build_grounded_prompt("Explain topic", [chunk], conversation_history=history)
+    prompt = bundle.user_prompt
+
+    # Verify all 5 core directives from Phase 4.3 specification
+    assert "Conversation history is only for understanding references and conversational context." in prompt
+    assert "Previous assistant responses are not authoritative academic evidence." in prompt
+    assert "Only retrieved document evidence can support document-grounded factual claims and citations." in prompt
+    assert "Never generate citations from conversation history." in prompt
+    assert "If retrieved evidence is insufficient, follow the existing insufficient-evidence behavior for the selected answer mode." in prompt
+
+
+def test_build_grounded_prompt_all_three_answer_modes_with_history():
+    """Verify all 3 answer modes correctly incorporate dialogue context and maintain mode invariants."""
+    chunk = _create_mock_chunk(chunk_id="c1", text="Evidence chunk text.")
+    history = [
+        ConversationTurn(role="user", content="Prior user turn"),
+        ConversationTurn(role="assistant", content="Prior assistant response"),
+    ]
+
+    # 1. strict_document
+    strict_bundle = build_grounded_prompt(
+        "Strict question", [chunk], answer_mode="strict_document", conversation_history=history
+    )
+    assert "=== CONVERSATION DIALOGUE CONTEXT ===" in strict_bundle.user_prompt
+    assert "Prior user turn" in strict_bundle.user_prompt
+    assert "=== RETRIEVED ACADEMIC EVIDENCE" in strict_bundle.user_prompt
+    assert "=== USER QUESTION ===" in strict_bundle.user_prompt
+    assert "Strict question" in strict_bundle.user_prompt
+    assert "Answer the user question based strictly on the retrieved academic evidence above." in strict_bundle.user_prompt
+    assert "Never generate citations from conversation history." in strict_bundle.user_prompt
+
+    # 2. document_plus_explanation
+    doc_exp_bundle = build_grounded_prompt(
+        "DocExp question", [chunk], answer_mode="document_plus_explanation", conversation_history=history
+    )
+    assert "=== CONVERSATION DIALOGUE CONTEXT ===" in doc_exp_bundle.user_prompt
+    assert "### Document Evidence" in doc_exp_bundle.user_prompt
+    assert "### Additional AI Explanation" in doc_exp_bundle.user_prompt
+    assert "DocExp question" in doc_exp_bundle.user_prompt
+    assert "Never generate citations from conversation history." in doc_exp_bundle.user_prompt
+
+    # 3. general_tutor (with evidence)
+    tutor_ev_bundle = build_grounded_prompt(
+        "Tutor question", [chunk], answer_mode="general_tutor", conversation_history=history
+    )
+    assert "=== CONVERSATION DIALOGUE CONTEXT ===" in tutor_ev_bundle.user_prompt
+    assert "=== RETRIEVED ACADEMIC EVIDENCE" in tutor_ev_bundle.user_prompt
+    assert "expert academic tutor" in tutor_ev_bundle.user_prompt
+    assert "Never generate citations from conversation history." in tutor_ev_bundle.user_prompt
+
+    # 4. general_tutor (without evidence)
+    tutor_no_ev_bundle = build_grounded_prompt(
+        "Tutor no evidence", [], answer_mode="general_tutor", conversation_history=history
+    )
+    assert "=== CONVERSATION DIALOGUE CONTEXT ===" in tutor_no_ev_bundle.user_prompt
+    assert "=== RETRIEVED ACADEMIC EVIDENCE" not in tutor_no_ev_bundle.user_prompt
+    assert "expert academic tutor" in tutor_no_ev_bundle.user_prompt
+    assert "Never generate citations from conversation history." in tutor_no_ev_bundle.user_prompt
+
+
+def test_format_conversation_history_block_with_max_assistant_chars():
+    """Verify format_conversation_history_block truncates assistant turns specifically."""
+    history = [
+        ConversationTurn(role="user", content="A normal user query that has some length."),
+        ConversationTurn(role="assistant", content="Z" * 500),
+    ]
+
+    formatted = format_conversation_history_block(history, max_assistant_chars=350)
+    lines = formatted.split("\n")
+    assert len(lines) == 2
+    assert lines[0] == "User: A normal user query that has some length."
+    assert lines[1] == "Assistant: " + ("Z" * 350) + "..."
+    assert len(lines[1]) == len("Assistant: ") + 350 + 3
+
+
 

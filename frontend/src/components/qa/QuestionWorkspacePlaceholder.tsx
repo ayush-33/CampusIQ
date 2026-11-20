@@ -6,10 +6,10 @@ import { Badge } from '../common/Badge'
 
 export const QuestionWorkspacePlaceholder: React.FC = () => {
   return (
-    <Card className="flex flex-col h-full">
-      <CardHeader>
+    <Card className="flex flex-col h-full border-0 rounded-none shadow-none bg-white">
+      <CardHeader className="py-2.5 px-3.5 sm:py-3 sm:px-5 border-b border-[#f1edfa] flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="p-2 rounded-lg bg-indigo-50 text-indigo-600 shrink-0">
+          <div className="p-2 rounded-lg bg-[#f3effe] text-purple-600 shrink-0">
             <MessageSquare className="w-4 h-4" />
           </div>
           <div className="min-w-0">
@@ -18,7 +18,7 @@ export const QuestionWorkspacePlaceholder: React.FC = () => {
           </div>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          <Badge variant="indigo" size="sm" icon={<Sparkles className="w-3 h-3" />}>
+          <Badge variant="purple" size="sm" icon={<Sparkles className="w-3 h-3" />}>
             Gemini 3.8 Flash
           </Badge>
         </div>
@@ -27,7 +27,7 @@ export const QuestionWorkspacePlaceholder: React.FC = () => {
       <CardContent className="flex-1 flex flex-col justify-between py-6 px-4 sm:px-6">
         {/* Empty State Presentation */}
         <div className="flex-1 flex flex-col items-center justify-center text-center py-6">
-          <div className="w-14 h-14 rounded-2xl bg-indigo-50 flex items-center justify-center text-indigo-600 mb-4 border border-indigo-100">
+          <div className="w-14 h-14 rounded-2xl bg-[#f3effe] flex items-center justify-center text-purple-600 mb-4 border border-purple-200/60">
             <Sparkles className="w-6 h-6" />
           </div>
 
@@ -51,7 +51,7 @@ export const QuestionWorkspacePlaceholder: React.FC = () => {
             </div>
 
             <div className="p-3 rounded-lg bg-slate-50 border border-slate-200/70 flex items-start gap-2.5">
-              <Bookmark className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
+              <Bookmark className="w-4 h-4 text-purple-600 shrink-0 mt-0.5" />
               <div>
                 <p className="text-xs font-medium text-slate-800">Verified Citations</p>
                 <p className="text-[11px] text-slate-500 mt-0.5 leading-normal">
@@ -63,11 +63,11 @@ export const QuestionWorkspacePlaceholder: React.FC = () => {
         </div>
 
         {/* Input Bar Placeholder */}
-        <div className="mt-4 pt-4 border-t border-slate-100">
+        <div className="mt-4 pt-4 border-t border-[#f1edfa]">
           <label htmlFor="question-input" className="sr-only">
             Ask an academic question
           </label>
-          <div className="relative flex items-center rounded-xl border border-slate-300 bg-slate-50/70 focus-within:bg-white focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-500/20 transition-all p-1.5 shadow-2xs">
+          <div className="relative flex items-center rounded-xl border border-purple-200/80 bg-[#faf8ff] focus-within:bg-white focus-within:border-purple-500 focus-within:ring-2 focus-within:ring-purple-500/20 transition-all p-1.5 shadow-2xs">
             <input
               id="question-input"
               type="text"
