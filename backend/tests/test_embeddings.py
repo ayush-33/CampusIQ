@@ -134,25 +134,29 @@ def test_embedding_service_model_reuse():
     """Verify that EmbeddingService initializes the underlying model only once and reuses it."""
     service = EmbeddingService()
 
-    with patch("sentence_transformers.SentenceTransformer") as mock_st_cls:
-        mock_instance = MagicMock()
-        mock_instance.encode.return_value = MagicMock(tolist=lambda: [[0.1] * 384])
-        mock_st_cls.return_value = mock_instance
+    mock_st_module = MagicMock()
+    mock_instance = MagicMock()
+    mock_instance.encode.return_value = MagicMock(tolist=lambda: [[0.1] * 384])
+    mock_st_module.SentenceTransformer.return_value = mock_instance
 
+    with patch.dict("sys.modules", {"sentence_transformers": mock_st_module}):
         # First call loads model
         service.embed_texts(["Hello world"])
-        assert mock_st_cls.call_count == 1
+        assert mock_st_module.SentenceTransformer.call_count == 1
 
         # Second call reuses existing model instance
         service.embed_texts(["Second call"])
-        assert mock_st_cls.call_count == 1
+        assert mock_st_module.SentenceTransformer.call_count == 1
 
 
 def test_embedding_service_model_load_failure_raises_model_load_error():
     """Verify that model loading failures are wrapped in ModelLoadError with sanitized detail."""
     service = EmbeddingService(model_name="nonexistent-model-name-xyz")
 
-    with patch("sentence_transformers.SentenceTransformer", side_effect=RuntimeError("Disk connection error")):
+    mock_st_module = MagicMock()
+    mock_st_module.SentenceTransformer.side_effect = RuntimeError("Disk connection error")
+
+    with patch.dict("sys.modules", {"sentence_transformers": mock_st_module}):
         with pytest.raises(ModelLoadError) as exc_info:
             service.embed_texts(["Sample text"])
 

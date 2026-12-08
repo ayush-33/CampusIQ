@@ -12,7 +12,11 @@ from unittest.mock import patch
 import pymupdf
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
 
+from app.db.database import Base, get_db
 from app.main import app
 from app.rag.embeddings import (
     EmbeddingError,
@@ -82,11 +86,21 @@ def indexing_environment(tmp_path: Path):
         chunks_dir=chunks_dir,
     )
 
+    # In-memory isolated database for metadata synchronization
+    engine = create_engine(
+        "sqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    db_session = Session(engine)
+
     app.dependency_overrides[get_document_service] = lambda: doc_service
     app.dependency_overrides[get_document_processing_service] = lambda: processing_service
     app.dependency_overrides[get_embedding_service] = lambda: fake_embedding_service
     app.dependency_overrides[get_vector_store_service] = lambda: vector_store_service
     app.dependency_overrides[get_document_indexing_service] = lambda: indexing_service
+    app.dependency_overrides[get_db] = lambda: db_session
 
     yield {
         "doc_service": doc_service,
@@ -95,9 +109,13 @@ def indexing_environment(tmp_path: Path):
         "vector_store_service": vector_store_service,
         "indexing_service": indexing_service,
         "chunks_dir": chunks_dir,
+        "db_session": db_session,
     }
 
     app.dependency_overrides.clear()
+    db_session.close()
+    Base.metadata.drop_all(engine)
+    engine.dispose()
 
 
 def test_index_document_end_to_end_success(indexing_environment):

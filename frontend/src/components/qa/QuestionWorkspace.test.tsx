@@ -19,6 +19,7 @@ const mockDocs = [
 
 describe('QuestionWorkspace UI', () => {
   beforeEach(() => {
+    localStorage.clear()
     vi.restoreAllMocks()
     vi.spyOn(documentService, 'listDocuments').mockResolvedValue({
       documents: mockDocs,
@@ -26,12 +27,11 @@ describe('QuestionWorkspace UI', () => {
     })
   })
 
-  it('renders initial Ask CampusIQ view with empty state cards and document options', async () => {
+  it('renders initial Ask VidyaAI view with empty state cards and document options', async () => {
     render(<QuestionWorkspace />)
 
-    expect(screen.getByText('Ask CampusIQ')).toBeInTheDocument()
-    expect(screen.getByText(/Grounded academic answers synthesized with Gemini/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Ask AI/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Ask AI/i })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('button', { name: /Search Passages/i })).toBeInTheDocument()
 
     // Verify document scope dropdown populated
@@ -51,7 +51,7 @@ describe('QuestionWorkspace UI', () => {
     const searchTab = screen.getByRole('button', { name: /Search Passages/i })
     fireEvent.click(searchTab)
 
-    expect(screen.getByText('Semantic Passage Search')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Search Passages/i })).toHaveAttribute('aria-pressed', 'true')
     expect(
       screen.getByText(/Direct vector passage retrieval/i)
     ).toBeInTheDocument()
@@ -63,7 +63,7 @@ describe('QuestionWorkspace UI', () => {
     const askTab = screen.getByRole('button', { name: /Ask AI/i })
     fireEvent.click(askTab)
 
-    expect(screen.getByText('Ask CampusIQ')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Ask AI/i })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('validates empty questions before submitting', async () => {
@@ -107,6 +107,7 @@ describe('QuestionWorkspace UI', () => {
         question: 'What is deep learning?',
         top_k: 5,
         document_id: null,
+        answer_mode: 'document_plus_explanation',
       })
     })
 
@@ -161,6 +162,7 @@ describe('QuestionWorkspace UI', () => {
         question: 'Explain transformers architecture',
         top_k: 5,
         document_id: null,
+        answer_mode: 'document_plus_explanation',
       })
     })
 
@@ -363,6 +365,235 @@ describe('QuestionWorkspace UI', () => {
     // Empty results message
     await waitFor(() => {
       expect(screen.getByText('No matching passages found')).toBeInTheDocument()
+    })
+  })
+
+  it('supports selecting multiple documents and sends document_ids in askQuestion', async () => {
+    vi.spyOn(documentService, 'listDocuments').mockResolvedValue({
+      documents: [
+        {
+          id: 'doc-1',
+          filename: 'Algorithms.pdf',
+          content_type: 'application/pdf',
+          size_bytes: 1024,
+          uploaded_at: '2026-10-27T12:00:00Z',
+        },
+        {
+          id: 'doc-2',
+          filename: 'Operating_Systems.pdf',
+          content_type: 'application/pdf',
+          size_bytes: 2048,
+          uploaded_at: '2026-10-27T12:00:00Z',
+        },
+      ],
+      total: 2,
+    })
+    const mockAnswer: AskResponse = {
+      question: 'Compare algorithms',
+      answer: 'Algorithms manage efficiency [S1], and OS schedules tasks [S2].',
+      citations: [],
+      retrieved_chunks_count: 2,
+      insufficient_evidence: false,
+    }
+    const askSpy = vi.spyOn(qaService, 'askQuestion').mockResolvedValue(mockAnswer)
+
+    render(<QuestionWorkspace />)
+
+    // Wait for documents to load
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Multi/i })).toBeInTheDocument()
+    })
+
+    // Open multi-select panel
+    fireEvent.click(screen.getByRole('button', { name: /Multi/i }))
+
+    // Both checkboxes should be visible
+    const checkboxes = screen.getAllByRole('checkbox')
+    expect(checkboxes.length).toBe(2)
+
+    // Check both documents
+    fireEvent.click(checkboxes[0])
+    fireEvent.click(checkboxes[1])
+
+    // Close panel
+    fireEvent.click(screen.getByRole('button', { name: /Done/i }))
+
+    // Verify selected document pills are rendered
+    expect(screen.getAllByText('Algorithms.pdf').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByText('Operating_Systems.pdf').length).toBeGreaterThanOrEqual(1)
+
+    // Submit question
+    const input = screen.getByLabelText(/Ask academic question/i)
+    fireEvent.change(input, { target: { value: 'Compare algorithms' } })
+    fireEvent.click(screen.getByRole('button', { name: /Submit question/i }))
+
+    await waitFor(() => {
+      expect(askSpy).toHaveBeenCalledWith({
+        question: 'Compare algorithms',
+        top_k: 5,
+        document_id: null,
+        document_ids: ['doc-1', 'doc-2'],
+        answer_mode: 'document_plus_explanation',
+      })
+    })
+  })
+
+  it('supports selecting multiple documents and sends document_ids in searchDocuments', async () => {
+    vi.spyOn(documentService, 'listDocuments').mockResolvedValue({
+      documents: [
+        {
+          id: 'doc-1',
+          filename: 'Algorithms.pdf',
+          content_type: 'application/pdf',
+          size_bytes: 1024,
+          uploaded_at: '2026-10-27T12:00:00Z',
+        },
+        {
+          id: 'doc-2',
+          filename: 'Operating_Systems.pdf',
+          content_type: 'application/pdf',
+          size_bytes: 2048,
+          uploaded_at: '2026-10-27T12:00:00Z',
+        },
+      ],
+      total: 2,
+    })
+    const mockSearchRes: SearchResponse = {
+      query: 'processes',
+      results_count: 0,
+      results: [],
+    }
+    const searchSpy = vi.spyOn(qaService, 'searchDocuments').mockResolvedValue(mockSearchRes)
+
+    render(<QuestionWorkspace />)
+
+    // Switch to search mode
+    fireEvent.click(screen.getByRole('button', { name: /Search Passages/i }))
+
+    // Wait for documents to load
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Multi/i })).toBeInTheDocument()
+    })
+
+    // Open multi-select panel
+    fireEvent.click(screen.getByRole('button', { name: /Multi/i }))
+
+    // Check both documents
+    const checkboxes = screen.getAllByRole('checkbox')
+    fireEvent.click(checkboxes[0])
+    fireEvent.click(checkboxes[1])
+
+    // Close panel
+    fireEvent.click(screen.getByRole('button', { name: /Done/i }))
+
+    // Submit search
+    const input = screen.getByLabelText(/Search academic passages/i)
+    fireEvent.change(input, { target: { value: 'processes' } })
+    fireEvent.click(screen.getByRole('button', { name: /Submit search/i }))
+
+    await waitFor(() => {
+      expect(searchSpy).toHaveBeenCalledWith({
+        query: 'processes',
+        top_k: 5,
+        document_id: null,
+        document_ids: ['doc-1', 'doc-2'],
+      })
+    })
+  })
+
+  it('communicates empty selection means All Documents and provides clear empty state when no documents exist', async () => {
+    vi.spyOn(documentService, 'listDocuments').mockResolvedValue({
+      documents: [],
+      total: 0,
+    })
+
+    render(<QuestionWorkspace />)
+
+    await waitFor(() => {
+      expect(screen.getAllByText(/All Documents \(0\)/i).length).toBeGreaterThanOrEqual(1)
+      expect(screen.getByText(/No indexed documents in library/i)).toBeInTheDocument()
+    })
+  })
+
+  it('displays answer mode selector with default Doc + AI Explanation mode', () => {
+    render(<QuestionWorkspace />)
+
+    expect(screen.getByText('Answer Mode:')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Doc \+ AI Explanation/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Strict Document/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /General Tutor/i })).toBeInTheDocument()
+
+    // Default mode is pressed
+    expect(screen.getByRole('button', { name: /Doc \+ AI Explanation/i })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+  })
+
+  it('switches between answer modes and sends selected mode in askQuestion', async () => {
+    const mockAnswer: AskResponse = {
+      question: 'Explain Dijkstra',
+      answer: 'Dijkstra computes shortest paths.',
+      citations: [],
+      retrieved_chunks_count: 0,
+      insufficient_evidence: false,
+      answer_mode: 'general_tutor',
+    }
+    const askSpy = vi.spyOn(qaService, 'askQuestion').mockResolvedValue(mockAnswer)
+
+    render(<QuestionWorkspace />)
+
+    // Switch to General Tutor
+    const tutorBtn = screen.getByRole('button', { name: /General Tutor/i })
+    fireEvent.click(tutorBtn)
+    expect(tutorBtn).toHaveAttribute('aria-pressed', 'true')
+
+    const input = screen.getByLabelText(/Ask academic question/i)
+    fireEvent.change(input, { target: { value: 'Explain Dijkstra' } })
+    fireEvent.click(screen.getByRole('button', { name: /Submit question/i }))
+
+    await waitFor(() => {
+      expect(askSpy).toHaveBeenCalledWith({
+        question: 'Explain Dijkstra',
+        top_k: 5,
+        document_id: null,
+        answer_mode: 'general_tutor',
+      })
+    })
+  })
+
+  it('renders separated sections for Document Evidence and Additional AI Explanation', async () => {
+    const structuredAnswer: AskResponse = {
+      question: 'What is a binary tree?',
+      answer:
+        '### Document Evidence\nA binary tree is a hierarchical data structure [S1].\n\n### Additional AI Explanation\nThink of a family tree where each parent has at most two children.',
+      citations: [
+        {
+          source_id: 'S1',
+          document_id: 'doc-ai-101',
+          document_name: 'AI_Course_Notes.pdf',
+          page_number: 2,
+          chunk_id: 'c1',
+          excerpt: 'Binary trees have at most two children per node.',
+        },
+      ],
+      retrieved_chunks_count: 1,
+      insufficient_evidence: false,
+      answer_mode: 'document_plus_explanation',
+    }
+    vi.spyOn(qaService, 'askQuestion').mockResolvedValue(structuredAnswer)
+
+    render(<QuestionWorkspace />)
+
+    const input = screen.getByLabelText(/Ask academic question/i)
+    fireEvent.change(input, { target: { value: 'What is a binary tree?' } })
+    fireEvent.click(screen.getByRole('button', { name: /Submit question/i }))
+
+    await waitFor(() => {
+      expect(screen.getByText('Document Evidence')).toBeInTheDocument()
+      expect(screen.getByText('Additional AI Explanation')).toBeInTheDocument()
+      expect(screen.getByText(/A binary tree is a hierarchical data structure/i)).toBeInTheDocument()
+      expect(screen.getByText(/Think of a family tree where each parent has at most two children/i)).toBeInTheDocument()
     })
   })
 })

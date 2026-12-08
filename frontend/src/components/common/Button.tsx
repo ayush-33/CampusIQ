@@ -2,7 +2,7 @@ import React from 'react'
 import { cn } from '../../lib/utils'
 import { Spinner } from './Spinner'
 
-export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'destructive'
+export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'destructive' | 'lavender'
 export type ButtonSize = 'sm' | 'md' | 'lg'
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -15,21 +15,23 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 
 const variantClasses: Record<ButtonVariant, string> = {
   primary:
-    'bg-indigo-600 text-white hover:bg-indigo-700 active:bg-indigo-800 shadow-xs border border-transparent focus-visible:ring-indigo-500',
+    'bg-[#7c3aed] text-white hover:bg-[#6d28d9] active:bg-[#5b21b6] shadow-xs border border-transparent focus-visible:ring-[#7c3aed]',
   secondary:
-    'bg-slate-100 text-slate-800 hover:bg-slate-200 active:bg-slate-300 border border-slate-200/80 focus-visible:ring-slate-400',
+    'bg-[#f3effe] text-[#6d28d9] hover:bg-[#ede8fc] active:bg-[#ddd6fe] border border-purple-200/70 focus-visible:ring-[#7c3aed]',
+  lavender:
+    'bg-[#f3effe] text-[#6d28d9] hover:bg-[#ede8fc] active:bg-[#ddd6fe] border border-purple-200/70 focus-visible:ring-[#7c3aed]',
   outline:
-    'bg-white text-slate-700 hover:bg-slate-50 active:bg-slate-100 border border-slate-300 shadow-xs focus-visible:ring-indigo-500',
+    'bg-white text-slate-700 hover:bg-[#faf8ff] hover:text-[#6d28d9] hover:border-purple-300 active:bg-[#f3effe] border border-slate-300 shadow-2xs focus-visible:ring-[#7c3aed]',
   ghost:
-    'bg-transparent text-slate-600 hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200 border border-transparent focus-visible:ring-slate-400',
+    'bg-transparent text-slate-600 hover:bg-[#f3effe] hover:text-[#6d28d9] active:bg-[#ede8fc] border border-transparent focus-visible:ring-[#7c3aed]',
   destructive:
     'bg-rose-600 text-white hover:bg-rose-700 active:bg-rose-800 shadow-xs border border-transparent focus-visible:ring-rose-500',
 }
 
 const sizeClasses: Record<ButtonSize, string> = {
-  sm: 'px-2.5 py-1.5 text-xs font-medium rounded-lg gap-1.5 min-h-[32px]',
-  md: 'px-3.5 py-2 text-sm font-medium rounded-lg gap-2 min-h-[40px]',
-  lg: 'px-4.5 py-2.5 text-base font-medium rounded-xl gap-2.5 min-h-[44px]',
+  sm: 'px-3 py-1.5 text-xs font-medium rounded-lg gap-1.5 min-h-[32px]',
+  md: 'px-4 py-2 text-sm font-medium rounded-xl gap-2 min-h-[40px]',
+  lg: 'px-5 py-2.5 text-base font-medium rounded-xl gap-2.5 min-h-[44px]',
 }
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(

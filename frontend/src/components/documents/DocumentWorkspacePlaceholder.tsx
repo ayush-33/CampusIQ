@@ -6,10 +6,10 @@ import { Badge } from '../common/Badge'
 
 export const DocumentWorkspacePlaceholder: React.FC = () => {
   return (
-    <Card className="flex flex-col h-full">
-      <CardHeader>
+    <Card className="flex flex-col h-full border-0 rounded-none shadow-none bg-white">
+      <CardHeader className="py-2.5 px-3.5 sm:py-3 sm:px-5 border-b border-[#f1edfa] flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="p-2 rounded-lg bg-indigo-50 text-indigo-600 shrink-0">
+          <div className="p-2 rounded-lg bg-[#f3effe] text-purple-600 shrink-0">
             <FileText className="w-4 h-4" />
           </div>
           <div className="min-w-0">
@@ -17,7 +17,7 @@ export const DocumentWorkspacePlaceholder: React.FC = () => {
             <CardDescription>Manage academic PDFs and vector indexes</CardDescription>
           </div>
         </div>
-        <Badge variant="indigo" size="sm">
+        <Badge variant="purple" size="sm">
           Phase 8 • Shell
         </Badge>
       </CardHeader>
@@ -41,11 +41,11 @@ export const DocumentWorkspacePlaceholder: React.FC = () => {
           </span>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-600">
             <div className="flex items-center gap-2 p-2 rounded-md bg-white border border-slate-200/60">
-              <Layers className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+              <Layers className="w-3.5 h-3.5 text-purple-600 shrink-0" />
               <span className="truncate">Page-Aware Chunking</span>
             </div>
             <div className="flex items-center gap-2 p-2 rounded-md bg-white border border-slate-200/60">
-              <Database className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+              <Database className="w-3.5 h-3.5 text-purple-600 shrink-0" />
               <span className="truncate">ChromaDB Storage</span>
             </div>
           </div>

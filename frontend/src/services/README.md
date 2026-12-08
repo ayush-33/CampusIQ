@@ -1,4 +1,4 @@
-# CampusIQ Frontend Services
+# VidyaAI Frontend Services
 
 This directory will contain API service clients for communicating with the FastAPI backend:
 

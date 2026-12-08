@@ -99,8 +99,8 @@ export const DocumentUploadZone: React.FC<DocumentUploadZoneProps> = ({
           'relative border-2 border-dashed rounded-xl p-4 sm:p-5 text-center transition-all duration-150',
           'flex flex-col items-center justify-center min-h-[140px]',
           isDragOver
-            ? 'border-indigo-500 bg-indigo-50/70 ring-4 ring-indigo-500/10'
-            : 'border-slate-200/90 hover:border-slate-300 bg-slate-50/50 hover:bg-slate-50',
+            ? 'border-purple-500 bg-[#f3effe]/70 ring-4 ring-purple-500/10'
+            : 'border-purple-200/70 hover:border-purple-300 bg-[#faf8ff] hover:bg-[#f3effe]/50',
           isUploading && 'opacity-60 pointer-events-none'
         )}
       >
@@ -115,7 +115,7 @@ export const DocumentUploadZone: React.FC<DocumentUploadZoneProps> = ({
           className="sr-only"
         />
 
-        <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-indigo-600 mb-2.5 shadow-2xs">
+        <div className="w-10 h-10 rounded-xl bg-white border border-[#f1edfa] flex items-center justify-center text-purple-600 mb-2.5 shadow-2xs">
           {isUploading ? (
             <Upload className="w-5 h-5 animate-bounce" />
           ) : (
@@ -126,7 +126,7 @@ export const DocumentUploadZone: React.FC<DocumentUploadZoneProps> = ({
         <p className="text-xs sm:text-sm font-medium text-slate-800">
           <label
             htmlFor="academic-pdf-upload"
-            className="text-indigo-600 hover:text-indigo-700 underline font-semibold cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1 rounded-sm"
+            className="text-purple-600 hover:text-purple-700 underline font-semibold cursor-pointer focus:outline-none focus:ring-2 focus:ring-purple-500 focus:ring-offset-1 rounded-sm"
           >
             Click to upload
           </label>{' '}

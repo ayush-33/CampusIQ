@@ -7,7 +7,7 @@ academic provenance.
 
 import logging
 import time
-from typing import Any, Optional
+from typing import Any, List, Optional
 import httpx
 from google import genai
 from google.genai import errors, types
@@ -19,6 +19,11 @@ from app.rag.prompts import (
     build_grounded_prompt,
 )
 from app.schemas.answer import AskRequest, AskResponse
+from app.schemas.conversation import ConversationTurn
+from app.services.query_rewriter_service import (
+    QueryRewriterService,
+    get_query_rewriter_service,
+)
 from app.services.retrieval_service import (
     RetrievalService,
     get_retrieval_service,
@@ -75,6 +80,7 @@ class AnswerGenerationService:
         retrieval_service: Optional[RetrievalService] = None,
         gemini_client: Optional[Any] = None,
         app_settings: Optional[Settings] = None,
+        query_rewriter_service: Optional[QueryRewriterService] = None,
     ) -> None:
         """Initialize service dependencies.
 
@@ -82,10 +88,20 @@ class AnswerGenerationService:
             retrieval_service: Semantic retrieval service instance (or default provider).
             gemini_client: Optional pre-configured or mock Gemini client.
             app_settings: Application settings instance (or default global settings).
+            query_rewriter_service: Contextual query rewriter service instance (or default provider).
         """
         self.retrieval_service = retrieval_service or get_retrieval_service()
         self._gemini_client = gemini_client
         self.settings = app_settings or settings
+        if query_rewriter_service is not None:
+            self.query_rewriter_service = query_rewriter_service
+        elif gemini_client is not None or app_settings is not None:
+            self.query_rewriter_service = QueryRewriterService(
+                gemini_client=gemini_client,
+                app_settings=self.settings,
+            )
+        else:
+            self.query_rewriter_service = get_query_rewriter_service()
 
     @staticmethod
     def get_retry_options() -> types.HttpRetryOptions:
@@ -126,7 +142,11 @@ class AnswerGenerationService:
         )
         return self._gemini_client
 
-    def generate_answer(self, request: AskRequest) -> AskResponse:
+    def generate_answer(
+        self,
+        request: AskRequest,
+        conversation_history: Optional[List[ConversationTurn]] = None,
+    ) -> AskResponse:
         """Generate a grounded academic answer for a student's question.
 
         Workflow:
@@ -142,6 +162,8 @@ class AnswerGenerationService:
 
         Args:
             request: Validated AskRequest containing question, top_k, and optional document_id.
+            conversation_history: Optional chronological list of prior conversation turns
+                (ingested for Phase 4.2 query reformulation and Phase 4.3 conversational prompting).
 
         Returns:
             AskResponse containing answer text, validated citations, and evidence status.
@@ -155,18 +177,47 @@ class AnswerGenerationService:
             DocumentNotFoundError: If requested document_id does not exist in manifest.
             RetrievalError: If vector search or embedding generation fails.
         """
+        answer_mode = request.answer_mode or "document_plus_explanation"
+        history_turns = conversation_history or []
+        if history_turns:
+            logger.debug(
+                "Ingested %d conversation turns for question answering context.",
+                len(history_turns),
+            )
+
         # 1. Retrieve relevant evidence chunks using the established retrieval service
-        search_response = self.retrieval_service.search(
-            query=request.question,
-            top_k=request.top_k,
-            document_id=request.document_id,
-        )
+        evidence_chunks = []
+        retrieved_count = 0
 
-        evidence_chunks = search_response.results
-        retrieved_count = len(evidence_chunks)
+        # In general_tutor mode without specified documents, skip retrieval and use general model knowledge
+        has_doc_targets = bool(request.document_ids or request.document_id)
+        if answer_mode != "general_tutor" or has_doc_targets:
+            # Contextual Query Rewriting (Phase 4.2):
+            # Transform context-dependent follow-up questions into standalone retrieval queries
+            # using recent conversation history prior to vector similarity search.
+            search_query = self.query_rewriter_service.rewrite_query(
+                question=request.question,
+                conversation_history=history_turns,
+            )
 
-        # 2. Short-circuit if no relevant evidence exists in the indexed materials
-        if retrieved_count == 0:
+            if request.document_ids and len(request.document_ids) > 1:
+                search_response = self.retrieval_service.search(
+                    query=search_query,
+                    top_k=request.top_k,
+                    document_ids=request.document_ids,
+                )
+            else:
+                search_response = self.retrieval_service.search(
+                    query=search_query,
+                    top_k=request.top_k,
+                    document_id=request.document_id,
+                )
+
+            evidence_chunks = search_response.results
+            retrieved_count = len(evidence_chunks)
+
+        # 2. Short-circuit if no relevant evidence exists for document-grounded modes
+        if answer_mode != "general_tutor" and retrieved_count == 0:
             logger.info("No relevant chunks retrieved for query; returning no-evidence response.")
             return AskResponse(
                 question=request.question,
@@ -174,23 +225,34 @@ class AnswerGenerationService:
                 citations=[],
                 retrieved_chunks_count=0,
                 insufficient_evidence=True,
+                answer_mode=answer_mode,
             )
 
-        # 3. Build grounded prompt bundle and evidence mapping
+        # 3. Build grounded prompt bundle and evidence mapping for selected mode (Phase 4.3 conversational prompt)
         prompt_bundle = build_grounded_prompt(
             question=request.question,
             evidence_chunks=evidence_chunks,
+            answer_mode=answer_mode,
+            conversation_history=history_turns,
         )
 
         # 4. Check configuration and initialize Gemini client
         client = self._get_or_create_client()
 
         # 5. Execute Gemini content generation with bounded configuration
+        # Strict mode uses 0.2 for maximum factual precision; explanation and tutor use slightly warmer settings
+        temperature_map = {
+            "strict_document": 0.2,
+            "document_plus_explanation": 0.3,
+            "general_tutor": 0.4,
+        }
+        temperature = temperature_map.get(answer_mode, 0.2)
+
         timeout_ms = int(self.settings.GEMINI_TIMEOUT_SECONDS * 1000)
         config = types.GenerateContentConfig(
             system_instruction=prompt_bundle.system_instruction,
             max_output_tokens=self.settings.GEMINI_MAX_OUTPUT_TOKENS,
-            temperature=0.2,  # Low temperature for factual academic precision
+            temperature=temperature,
             http_options=types.HttpOptions(
                 timeout=timeout_ms,
                 retry_options=self.get_retry_options(),
@@ -337,17 +399,32 @@ class AnswerGenerationService:
         valid_source_ids = set(prompt_bundle.evidence_map.keys())
         final_answer = clean_unsupported_citations(clean_text, valid_source_ids)
 
-        # 8. Determine insufficient evidence flag
+        # 8. Determine insufficient evidence flag based on answer mode
         lower_answer = final_answer.lower()
         insufficient_evidence = False
-        if (
-            INSUFFICIENT_EVIDENCE_PHRASE.lower() in lower_answer
-            or "insufficient academic evidence" in lower_answer
-            or "insufficient evidence" in lower_answer
-            or "insufficient information" in lower_answer
-            or len(citations) == 0
-        ):
-            insufficient_evidence = True
+
+        if answer_mode == "strict_document":
+            if (
+                INSUFFICIENT_EVIDENCE_PHRASE.lower() in lower_answer
+                or "insufficient academic evidence" in lower_answer
+                or "insufficient evidence" in lower_answer
+                or "insufficient information" in lower_answer
+                or len(citations) == 0
+            ):
+                insufficient_evidence = True
+        elif answer_mode == "document_plus_explanation":
+            if (
+                INSUFFICIENT_EVIDENCE_PHRASE.lower() in lower_answer
+                or "insufficient academic evidence" in lower_answer
+                or "insufficient direct evidence" in lower_answer
+                or "do not contain direct evidence" in lower_answer
+                or "insufficient evidence" in lower_answer
+                or len(citations) == 0
+            ):
+                insufficient_evidence = True
+        elif answer_mode == "general_tutor":
+            # In general_tutor mode, absence of document citations is expected and normal
+            insufficient_evidence = False
 
         return AskResponse(
             question=request.question,
@@ -355,6 +432,7 @@ class AnswerGenerationService:
             citations=citations,
             retrieved_chunks_count=retrieved_count,
             insufficient_evidence=insufficient_evidence,
+            answer_mode=answer_mode,
         )
 
 

@@ -327,11 +327,11 @@ export const DocumentLibrary: React.FC = () => {
   }
 
   return (
-    <Card className="flex flex-col h-full min-w-0 overflow-x-hidden">
+    <Card className="flex flex-col h-full min-h-0 min-w-0 overflow-hidden border-0 rounded-none shadow-none bg-white">
       {/* Workspace Header */}
-      <CardHeader className="flex-wrap gap-y-2">
+      <CardHeader className="shrink-0 py-2.5 px-3.5 sm:py-3 sm:px-5 border-b border-[#f1edfa] flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="p-2 rounded-lg bg-indigo-50 text-indigo-600 shrink-0">
+          <div className="p-2 rounded-lg bg-[#f3effe] text-purple-600 shrink-0">
             <FileText className="w-4 h-4" />
           </div>
           <div className="min-w-0">
@@ -343,7 +343,7 @@ export const DocumentLibrary: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <Badge variant="indigo" size="sm">
+          <Badge variant="purple" size="sm">
             {documents.length} {documents.length === 1 ? 'doc' : 'docs'}
           </Badge>
 
@@ -356,7 +356,7 @@ export const DocumentLibrary: React.FC = () => {
             isLoading={isRefreshing}
             aria-label="Refresh document list"
             title="Refresh document library from backend"
-            className="px-2 py-1 min-h-[32px] text-slate-500 hover:text-slate-800"
+            className="px-2 py-1 min-h-[32px] text-slate-500 hover:text-purple-700 hover:bg-[#f3effe]"
           >
             <RotateCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
           </Button>
@@ -364,10 +364,10 @@ export const DocumentLibrary: React.FC = () => {
         </div>
       </CardHeader>
 
-      <CardContent className="flex-1 flex flex-col gap-4 p-3.5 sm:p-5 min-w-0">
+      <CardContent className="flex-1 min-h-0 flex flex-col gap-3 p-3.5 sm:p-5 min-w-0 overflow-hidden">
         {/* Session Status Notice */}
-        <div className="p-2.5 sm:p-3 rounded-lg bg-slate-50 border border-slate-200/80 text-xs text-slate-600 flex items-start gap-2 leading-relaxed">
-          <Info className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
+        <div className="shrink-0 p-2.5 sm:p-3 rounded-lg bg-[#faf8ff] border border-[#f1edfa] text-xs text-slate-600 flex items-start gap-2 leading-relaxed">
+          <Info className="w-4 h-4 text-purple-600 shrink-0 mt-0.5" />
           <p className="min-w-0 flex-1">
             <span className="font-semibold text-slate-800">Session Status Note:</span>{' '}
             Processed and indexed badges reflect actions performed in this browser session.
@@ -380,7 +380,7 @@ export const DocumentLibrary: React.FC = () => {
         {notification && (
           <div
             role="alert"
-            className={`p-3 rounded-xl border text-xs flex items-start gap-2.5 animate-in fade-in transition-all ${
+            className={`shrink-0 p-3 rounded-xl border text-xs flex items-start gap-2.5 animate-in fade-in transition-all ${
               notification.type === 'success'
                 ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                 : notification.type === 'warning'
@@ -410,11 +410,13 @@ export const DocumentLibrary: React.FC = () => {
         )}
 
         {/* PDF Drag-and-Drop & Picker Upload Zone */}
-        <DocumentUploadZone onUpload={handleUpload} isUploading={isUploading} />
+        <div className="shrink-0">
+          <DocumentUploadZone onUpload={handleUpload} isUploading={isUploading} />
+        </div>
 
         {/* Document List Section */}
-        <div className="flex-1 flex flex-col min-w-0">
-          <div className="flex items-center justify-between mb-2">
+        <div className="flex-1 min-h-0 flex flex-col min-w-0 overflow-hidden">
+          <div className="flex items-center justify-between mb-2 shrink-0">
             <h4 className="text-xs font-semibold text-slate-700 uppercase tracking-wider">
               Uploaded Documents ({documents.length})
             </h4>
@@ -423,7 +425,7 @@ export const DocumentLibrary: React.FC = () => {
           {/* Initial Loading State */}
           {isLoadingInitial && (
             <div className="flex-1 flex flex-col items-center justify-center py-12 text-center">
-              <Spinner size="md" className="text-indigo-600 mb-2" />
+              <Spinner size="md" className="text-purple-600 mb-2" />
               <p className="text-xs text-slate-500">Loading document library...</p>
             </div>
           )}
@@ -451,9 +453,9 @@ export const DocumentLibrary: React.FC = () => {
 
           {/* Empty State */}
           {!isLoadingInitial && !listError && documents.length === 0 && (
-            <div className="flex-1 flex flex-col items-center justify-center py-10 px-4 text-center rounded-xl border border-dashed border-slate-200 bg-slate-50/40">
-              <div className="w-12 h-12 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-slate-400 mb-3">
-                <FileText className="w-5 h-5 text-slate-500" />
+            <div className="flex-1 flex flex-col items-center justify-center py-10 px-4 text-center rounded-xl border border-dashed border-purple-200/80 bg-[#faf8ff]">
+              <div className="w-12 h-12 rounded-xl bg-white border border-purple-100 flex items-center justify-center text-purple-400 mb-3 shadow-2xs">
+                <FileText className="w-5 h-5 text-purple-500" />
               </div>
               <h5 className="text-sm font-semibold text-slate-800 tracking-tight">
                 No Documents in Library
@@ -466,7 +468,7 @@ export const DocumentLibrary: React.FC = () => {
 
           {/* Document Cards List */}
           {!isLoadingInitial && !listError && documents.length > 0 && (
-            <div className="flex flex-col gap-2.5 min-w-0">
+            <div className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-2.5 min-w-0 pr-1">
               {documents.map((doc) => (
                 <DocumentItem
                   key={doc.id}
@@ -485,17 +487,17 @@ export const DocumentLibrary: React.FC = () => {
       </CardContent>
 
       {/* Footer Pipeline Info */}
-      <CardFooter className="text-xs text-slate-500 flex flex-wrap items-center justify-between gap-2">
+      <CardFooter className="shrink-0 py-1.5 px-3 sm:px-4 border-t border-[#f1edfa] bg-[#faf8ff] text-[11px] text-slate-500 flex flex-wrap items-center justify-between gap-2">
         <span className="truncate">
           {documents.length} {documents.length === 1 ? 'document' : 'documents'} ready
         </span>
-        <div className="flex items-center gap-2 text-slate-400 text-[11px]">
+        <div className="flex items-center gap-2 text-slate-400 text-[10px]">
           <span className="inline-flex items-center gap-1">
-            <Layers className="w-3 h-3 text-indigo-500" /> PyMuPDF
+            <Layers className="w-3 h-3 text-purple-600" /> PyMuPDF
           </span>
           <span>•</span>
           <span className="inline-flex items-center gap-1">
-            <Database className="w-3 h-3 text-indigo-500" /> ChromaDB
+            <Database className="w-3 h-3 text-purple-600" /> ChromaDB
           </span>
         </div>
       </CardFooter>

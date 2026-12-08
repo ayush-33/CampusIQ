@@ -49,7 +49,7 @@ export const DocumentItem: React.FC<DocumentItemProps> = ({
       {/* Top Header: Icon, Name, and Delete Button */}
       <div className="flex items-start justify-between gap-2.5 min-w-0">
         <div className="flex items-start gap-2.5 min-w-0 flex-1">
-          <div className="p-2 rounded-lg bg-indigo-50 text-indigo-600 border border-indigo-100 shrink-0 mt-0.5">
+          <div className="p-2 rounded-lg bg-[#f3effe] text-purple-600 border border-purple-200/60 shrink-0 mt-0.5">
             <FileText className="w-4 h-4" />
           </div>
           <div className="min-w-0 flex-1">
@@ -100,9 +100,9 @@ export const DocumentItem: React.FC<DocumentItemProps> = ({
 
         {isProcessed && (
           <Badge
-            variant="indigo"
+            variant="purple"
             size="sm"
-            icon={<CheckCircle2 className="w-3 h-3 text-indigo-600" />}
+            icon={<CheckCircle2 className="w-3 h-3 text-purple-600" />}
           >
             Processed ({sessionStatus?.processingSummary?.total_chunks ?? 0} chunks)
           </Badge>
@@ -194,8 +194,8 @@ export const DocumentItem: React.FC<DocumentItemProps> = ({
             isIndexed
               ? 'Re-index chunks into vector store'
               : !isProcessed
-              ? 'Requires document to be processed first'
-              : 'Embed chunks and store in ChromaDB'
+                ? 'Requires document to be processed first'
+                : 'Embed chunks and store in ChromaDB'
           }
           className="flex-1 sm:flex-none text-xs"
         >
