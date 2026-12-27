@@ -96,13 +96,15 @@ export const MessageThread: React.FC<MessageThreadProps> = ({
   onRetryQuestion,
 }) => {
   const bottomRef = useRef<HTMLDivElement>(null)
+  const queuedStatusesKey = queuedQuestions.map((q) => `${q.id}:${q.status}`).join('|')
+  const hasExecutingQueued = queuedQuestions.some((q) => q.status === 'executing')
 
-  // Auto-scroll to bottom when a new message is appended, turn is submitting, or question queued
+  // Auto-scroll to bottom when a new message is appended, turn is submitting, or question queued/updated
   useEffect(() => {
     if (!isLoadingOlderMessages && typeof bottomRef.current?.scrollIntoView === 'function') {
       bottomRef.current.scrollIntoView({ behavior: 'smooth' })
     }
-  }, [messages.length, isSubmittingTurn, isLoadingOlderMessages, queuedQuestions.length])
+  }, [messages.length, isSubmittingTurn, isLoadingOlderMessages, queuedStatusesKey])
 
   // Initial loading indicator
   if (isLoadingMessages && messages.length === 0) {
@@ -115,8 +117,8 @@ export const MessageThread: React.FC<MessageThreadProps> = ({
     )
   }
 
-  // Empty State: No messages yet and no queued questions
-  if (messages.length === 0 && queuedQuestions.length === 0) {
+  // Empty State: No messages yet and no queued questions (skip if a turn is currently starting)
+  if (messages.length === 0 && queuedQuestions.length === 0 && !isSubmittingTurn) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center text-center py-10 px-4">
         <div className="w-12 h-12 rounded-2xl bg-[#f3effe] border border-[#ede8fc] flex items-center justify-center text-purple-600 mb-3 shadow-2xs">
@@ -306,6 +308,14 @@ export const MessageThread: React.FC<MessageThreadProps> = ({
         )
       })}
 
+      {/* In-Flight Submitting Indicator (positioned right below the active user message) */}
+      {isSubmittingTurn && !hasExecutingQueued && (
+        <div className="flex items-center gap-2.5 text-xs text-purple-900 p-3 bg-[#f3effe]/60 rounded-xl border border-[#ede8fc] animate-pulse">
+          <Spinner size="sm" className="text-purple-600" />
+          <span>Searching attached documents & synthesizing grounded answer...</span>
+        </div>
+      )}
+
       {/* Queued Questions Waiting for Uploads or Sequential Execution (Stage 3.2E) */}
       {queuedQuestions.map((q) => (
         <div key={q.id} className="space-y-2 animate-in fade-in">
@@ -317,12 +327,20 @@ export const MessageThread: React.FC<MessageThreadProps> = ({
                   <User className="w-3 h-3" />
                   You
                 </span>
-                <span className="text-[10px] text-purple-200/90 font-medium">
-                  {q.status === 'paused'
-                    ? 'Paused'
-                    : q.status === 'executing'
-                    ? 'Executing'
-                    : 'Queued'}
+                <span
+                  className={
+                    q.status === 'failed'
+                      ? 'text-[10px] text-rose-200 font-semibold'
+                      : 'text-[10px] text-purple-200/90 font-medium'
+                  }
+                >
+                  {q.status === 'failed'
+                    ? 'Failed'
+                    : q.status === 'paused'
+                      ? 'Paused'
+                      : q.status === 'executing'
+                        ? 'Processing'
+                        : 'Queued'}
                 </span>
               </div>
               <div className="text-xs sm:text-sm leading-relaxed whitespace-pre-wrap break-words font-sans text-white">
@@ -417,14 +435,6 @@ export const MessageThread: React.FC<MessageThreadProps> = ({
           )}
         </div>
       ))}
-
-      {/* In-Flight Submitting Indicator */}
-      {isSubmittingTurn && queuedQuestions.length === 0 && (
-        <div className="flex items-center gap-2.5 text-xs text-purple-900 p-3 bg-[#f3effe]/60 rounded-xl border border-[#ede8fc] animate-pulse">
-          <Spinner size="sm" className="text-purple-600" />
-          <span>Searching attached documents & synthesizing grounded answer...</span>
-        </div>
-      )}
 
       <div ref={bottomRef} />
     </div>

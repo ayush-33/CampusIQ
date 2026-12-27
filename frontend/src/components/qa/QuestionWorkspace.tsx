@@ -67,6 +67,10 @@ async function computeSha256(file: File): Promise<string | null> {
 
 export const QuestionWorkspace: React.FC = () => {
   const convContext = useConversationSafe()
+  const activeConvIdRef = useRef<string | null>(convContext?.activeConversationId ?? null)
+  useEffect(() => {
+    activeConvIdRef.current = convContext?.activeConversationId ?? null
+  }, [convContext?.activeConversationId])
   const [mode, setMode] = useState<QAMode>('ask')
 
   // Answer Mode State (Default: document_plus_explanation)
@@ -156,7 +160,10 @@ export const QuestionWorkspace: React.FC = () => {
 
   // Stage 3.2E: Asynchronous Question Submission Queue
   const [questionQueue, setQuestionQueue] = useState<QueuedQuestion[]>([])
+  const [, setQueueWakeup] = useState(0)
   const isQueueProcessingRef = useRef(false)
+  const isImmediateSubmitInFlightRef = useRef(false)
+  const lastSubmissionRef = useRef<{ text: string; target: string; at: number } | null>(null)
 
   // Upload Pipeline: processes a single upload queue item
   const processUploadItem = useCallback(
@@ -606,6 +613,26 @@ export const QuestionWorkspace: React.FC = () => {
     // Multi-turn conversation mode (with active ConversationContext)
     if (convContext) {
       const currentTarget = convContext.activeConversationId || 'staged'
+
+      // Synchronous duplicate-submission guard (prevents rapid double-Enter / double-click bounce)
+      const now = Date.now()
+      if (
+        lastSubmissionRef.current &&
+        lastSubmissionRef.current.text === submittedQuestion &&
+        lastSubmissionRef.current.target === currentTarget &&
+        now - lastSubmissionRef.current.at < 400
+      ) {
+        setAskQuery('')
+        return
+      }
+      lastSubmissionRef.current = { text: submittedQuestion, target: currentTarget, at: now }
+
+      const submittedDocIds = selectedDocIds.length > 0 ? [...selectedDocIds] : undefined
+
+      // Clear input & staged selection immediately after capturing values so user can keep typing
+      setAskQuery('')
+      setSelectedDocIds([])
+
       const activeUploadsForTarget = uploadQueue.filter((item) => {
         const isTarget =
           item.targetConversationId === currentTarget ||
@@ -626,7 +653,8 @@ export const QuestionWorkspace: React.FC = () => {
         activeUploadsForTarget.length > 0 ||
         questionQueue.length > 0 ||
         convContext.isSubmittingTurn ||
-        isQueueProcessingRef.current
+        isQueueProcessingRef.current ||
+        isImmediateSubmitInFlightRef.current
       ) {
         const failedUpload = activeUploadsForTarget.find((i) => i.stage === 'error')
         const requiredUploadIds = activeUploadsForTarget.map((i) => i.id)
@@ -637,7 +665,7 @@ export const QuestionWorkspace: React.FC = () => {
           question: submittedQuestion,
           topK: askTopK,
           answerMode,
-          documentIds: selectedDocIds.length > 0 ? [...selectedDocIds] : undefined,
+          documentIds: submittedDocIds,
           status: failedUpload ? 'paused' : 'pending',
           requiredUploadIds,
           failedUploadId: failedUpload?.id,
@@ -647,23 +675,82 @@ export const QuestionWorkspace: React.FC = () => {
         }
 
         setQuestionQueue((prev) => [...prev, newQueuedQuestion])
-        setAskQuery((current) => (current.trim() === submittedQuestion ? '' : current))
-        setSelectedDocIds([])
         return
       }
 
       // No in-flight uploads, empty queue, and idle: immediate submission
+      isImmediateSubmitInFlightRef.current = true
       try {
-        if (selectedDocIds.length > 0) {
-          await convContext.submitTurn(submittedQuestion, askTopK, answerMode, selectedDocIds)
-        } else {
-          await convContext.submitTurn(submittedQuestion, askTopK, answerMode)
+        const response = submittedDocIds
+          ? await convContext.submitTurn(submittedQuestion, askTopK, answerMode, submittedDocIds)
+          : await convContext.submitTurn(submittedQuestion, askTopK, answerMode)
+
+        const resultingConvId =
+          response?.conversation_id ||
+          convContext.getActiveConversationId?.() ||
+          activeConvIdRef.current
+        if (currentTarget === 'staged' && resultingConvId) {
+          setQuestionQueue((prev) =>
+            prev.map((item) =>
+              item.conversationId === 'staged'
+                ? { ...item, conversationId: resultingConvId }
+                : item
+            )
+          )
+          setUploadQueue((prev) =>
+            prev.map((item) =>
+              item.targetConversationId === 'staged'
+                ? { ...item, targetConversationId: resultingConvId }
+                : item
+            )
+          )
         }
-        setAskQuery((current) => (current.trim() === submittedQuestion ? '' : current))
-        setSelectedDocIds([])
+
         handleClearCompletedUploads()
-      } catch {
-        // Errors are exposed via convContext.turnError
+      } catch (err) {
+        const msg =
+          err instanceof ApiError
+            ? err.message
+            : err instanceof Error
+              ? err.message
+              : 'Failed to submit question.'
+
+        // Resolve conversation ID synchronously in case lazy creation succeeded before failure
+        const resolvedConvId =
+          convContext.getActiveConversationId?.() || activeConvIdRef.current
+        const fallbackConvId = resolvedConvId || currentTarget
+        if (currentTarget === 'staged' && resolvedConvId) {
+          setUploadQueue((prev) =>
+            prev.map((item) =>
+              item.targetConversationId === 'staged'
+                ? { ...item, targetConversationId: resolvedConvId }
+                : item
+            )
+          )
+        }
+        setQuestionQueue((prev) => [
+          ...prev.map((item) =>
+            currentTarget === 'staged' && resolvedConvId && item.conversationId === 'staged'
+              ? { ...item, conversationId: resolvedConvId }
+              : item
+          ),
+          {
+            id: `failed-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`,
+            conversationId: fallbackConvId,
+            question: submittedQuestion,
+            topK: askTopK,
+            answerMode,
+            documentIds: submittedDocIds,
+            requiredUploadIds: [],
+            status: 'failed',
+            errorMessage: msg,
+            createdAt: new Date().toISOString(),
+          },
+        ])
+        convContext.clearTurnError()
+      } finally {
+        isImmediateSubmitInFlightRef.current = false
+        setQueueWakeup((n) => n + 1)
       }
       return
     }
@@ -698,7 +785,13 @@ export const QuestionWorkspace: React.FC = () => {
   // Stage 3.2E: Queue Processor - executes pending questions when required uploads are ready
   useEffect(() => {
     if (mode !== 'ask' || !convContext) return
-    if (isQueueProcessingRef.current || convContext.isSubmittingTurn) return
+    if (
+      isQueueProcessingRef.current ||
+      isImmediateSubmitInFlightRef.current ||
+      convContext.isSubmittingTurn
+    ) {
+      return
+    }
 
     // 1. Check if any pending question needs to be paused because an upload failed
     questionQueue.forEach((q) => {
@@ -768,15 +861,10 @@ export const QuestionWorkspace: React.FC = () => {
         )
 
         const resultingConvId =
-          response.conversation_id || convContext.activeConversationId
+          response?.conversation_id ||
+          convContext.getActiveConversationId?.() ||
+          activeConvIdRef.current
         if (currentQuestion.conversationId === 'staged' && resultingConvId) {
-          setQuestionQueue((prev) =>
-            prev.map((item) =>
-              item.conversationId === 'staged'
-                ? { ...item, conversationId: resultingConvId }
-                : item
-            )
-          )
           setUploadQueue((prev) =>
             prev.map((item) =>
               item.targetConversationId === 'staged'
@@ -786,9 +874,18 @@ export const QuestionWorkspace: React.FC = () => {
           )
         }
 
-        // Remove executed question from queue
+        // Release lock & atomically migrate + remove completed item so next queued turn triggers cleanly
+        isQueueProcessingRef.current = false
         setQuestionQueue((prev) => {
-          const remaining = prev.filter((item) => item.id !== currentQuestion.id)
+          const remaining = prev
+            .filter((item) => item.id !== currentQuestion.id)
+            .map((item) =>
+              currentQuestion.conversationId === 'staged' &&
+              resultingConvId &&
+              item.conversationId === 'staged'
+                ? { ...item, conversationId: resultingConvId }
+                : item
+            )
           if (remaining.length === 0) {
             handleClearCompletedUploads()
           }
@@ -801,15 +898,34 @@ export const QuestionWorkspace: React.FC = () => {
             : err instanceof Error
               ? err.message
               : 'Failed to submit question.'
-        setQuestionQueue((prev) =>
-          prev.map((item) =>
-            item.id === currentQuestion.id
-              ? { ...item, status: 'failed', errorMessage: msg }
-              : item
+        const resolvedConvId =
+          convContext.getActiveConversationId?.() || activeConvIdRef.current
+        if (currentQuestion.conversationId === 'staged' && resolvedConvId) {
+          setUploadQueue((prev) =>
+            prev.map((item) =>
+              item.targetConversationId === 'staged'
+                ? { ...item, targetConversationId: resolvedConvId }
+                : item
+            )
           )
+        }
+        isQueueProcessingRef.current = false
+        setQuestionQueue((prev) =>
+          prev.map((item) => {
+            const migrated =
+              currentQuestion.conversationId === 'staged' &&
+              resolvedConvId &&
+              item.conversationId === 'staged'
+                ? { ...item, conversationId: resolvedConvId }
+                : item
+            return item.id === currentQuestion.id
+              ? { ...migrated, status: 'failed', errorMessage: msg }
+              : migrated
+          })
         )
       } finally {
         isQueueProcessingRef.current = false
+        setQueueWakeup((n) => n + 1)
       }
     }
 
@@ -1323,6 +1439,7 @@ export const QuestionWorkspace: React.FC = () => {
           {/* ASK MODE WITH CONVERSATION CONTEXT */}
           {mode === 'ask' && convContext && (
             (convContext.activeConversationId ||
+              convContext.isSubmittingTurn ||
               questionQueue.some((q) => q.conversationId === 'staged')) ? (
               <MessageThread
                 messages={convContext.messages}

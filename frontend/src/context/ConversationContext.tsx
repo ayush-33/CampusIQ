@@ -68,6 +68,7 @@ export interface ConversationContextValue {
   isSubmittingTurn: boolean
   turnError: string | null
   clearTurnError: () => void
+  getActiveConversationId?: () => string | null
   submitTurn: (
     question: string,
     topK?: number,
@@ -363,7 +364,9 @@ export const ConversationProvider: React.FC<{ children: React.ReactNode }> = ({
         } catch {
           // Ignore localStorage removal errors
         }
-        setActiveConversationId(null)
+        if (!activeConversationIdRef.current && !isSubmittingTurnRef.current) {
+          setActiveConversationId(null)
+        }
       })
       .catch((err) => {
         if (ignore) return
@@ -778,6 +781,8 @@ export const ConversationProvider: React.FC<{ children: React.ReactNode }> = ({
     setTurnError(null)
   }, [])
 
+  const getActiveConversationId = useCallback(() => activeConversationIdRef.current, [])
+
   const contextValue: ConversationContextValue = {
     conversations,
     isLoadingConversations,
@@ -814,6 +819,7 @@ export const ConversationProvider: React.FC<{ children: React.ReactNode }> = ({
     isSubmittingTurn,
     turnError,
     clearTurnError,
+    getActiveConversationId,
     submitTurn,
   }
 
